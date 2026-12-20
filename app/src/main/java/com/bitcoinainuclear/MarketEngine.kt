@@ -150,9 +150,10 @@ object MarketEngine {
                 Candle(row.getLong(0), row.getString(1).toDouble(), row.getString(2).toDouble(),
                     row.getString(3).toDouble(), row.getString(4).toDouble(), row.getString(5).toDouble())
             }
-            if (result.size >= 60) return result
+            val closed = closedCandles(result, interval)
+            if (closed.size >= 60) return closed
         } catch (_: Exception) { }
-        return fetchKrakenCandles(interval)
+        return closedCandles(fetchKrakenCandles(interval), interval)
     }
 
     private fun fetchKrakenCandles(interval: String): List<Candle> {
@@ -170,6 +171,13 @@ object MarketEngine {
             Candle(row.getLong(0) * 1000L, row.getString(1).toDouble(), row.getString(2).toDouble(),
                 row.getString(3).toDouble(), row.getString(4).toDouble(), row.getString(6).toDouble())
         }
+    }
+
+    private fun closedCandles(input: List<Candle>, interval: String): List<Candle> {
+        val duration = mapOf("1m" to 60_000L, "5m" to 300_000L, "15m" to 900_000L,
+            "30m" to 1_800_000L, "1h" to 3_600_000L, "4h" to 14_400_000L, "1d" to 86_400_000L)[interval] ?: 60_000L
+        val now = System.currentTimeMillis()
+        return input.filter { it.time + duration <= now }
     }
 
     private fun fetchBookImbalance(): Double {
@@ -193,13 +201,27 @@ object MarketEngine {
     }
 
     private fun fetchBuyVolumeRatio(): Double {
-        val arr = getArray("https://api.binance.com/api/v3/aggTrades?symbol=BTCUSDT&limit=100")
+        try {
+            val arr = getArray("https://api.binance.com/api/v3/aggTrades?symbol=BTCUSDT&limit=100")
+            var buy = 0.0; var total = 0.0
+            for (i in 0 until arr.length()) {
+                val row = arr.getJSONObject(i)
+                val qty = row.getString("q").toDouble()
+                total += qty
+                if (!row.getBoolean("m")) buy += qty
+            }
+            if (total > 0) return buy / total
+        } catch (_: Exception) { }
+        val json = getJson("https://api.kraken.com/0/public/Trades?pair=XBTUSD")
+        val result = json.getJSONObject("result")
+        val key = result.keys().asSequence().firstOrNull { it != "last" } ?: return 0.5
+        val trades = result.getJSONArray(key)
         var buy = 0.0; var total = 0.0
-        for (i in 0 until arr.length()) {
-            val row = arr.getJSONObject(i)
-            val qty = row.getString("q").toDouble()
-            total += qty
-            if (!row.getBoolean("m")) buy += qty
+        for (i in 0 until trades.length()) {
+            val row = trades.getJSONArray(i)
+            val volume = row.getString(1).toDouble()
+            total += volume
+            if (row.getString(3) == "b") buy += volume
         }
         return if (total == 0.0) 0.5 else buy / total
     }
