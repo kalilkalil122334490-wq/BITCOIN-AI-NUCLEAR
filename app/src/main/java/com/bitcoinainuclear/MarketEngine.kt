@@ -160,6 +160,8 @@ object MarketEngine {
         )
     }
 
+    fun loadLivePrice(): Pair<Double, String> = fetchPrice()
+
     private fun fetchPrice(): Pair<Double, String> {
         try {
             val j = getJson("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT")
