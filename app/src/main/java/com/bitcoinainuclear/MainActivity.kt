@@ -121,10 +121,10 @@ private fun BitcoinDashboard() {
 
             if (snapshot != null) {
                 val data = snapshot!!
-                Text("مخطط السعر • $interval", color = Cyan, fontWeight = FontWeight.Bold)
+                Text("مخطط الشموع اليابانية • $interval", color = Cyan, fontWeight = FontWeight.Bold)
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        PriceChart(data.candles)
+                        PriceChart(data.candles, data.frames.firstOrNull { it.interval == interval }, data)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("الدعم: ${fmt(data.frames.firstOrNull { it.interval == interval }?.support)}", color = Green, fontSize = 11.sp)
                             Text("المقاومة: ${fmt(data.frames.firstOrNull { it.interval == interval }?.resistance)}", color = Red, fontSize = 11.sp)
@@ -187,21 +187,121 @@ private fun BitcoinDashboard() {
 }
 
 @Composable
-private fun PriceChart(candles: List<Candle>) {
-    Canvas(Modifier.fillMaxWidth().height(190.dp).background(Panel, RoundedCornerShape(8.dp))) {
-        val values = candles.takeLast(90)
-        if (values.size < 2) return@Canvas
-        val min = values.minOf { it.low }
-        val max = values.maxOf { it.high }
-        val range = (max - min).takeIf { it > 0 } ?: 1.0
-        val dx = size.width / (values.size - 1)
-        for (i in 1 until values.size) {
-            val a = values[i - 1].close
-            val b = values[i].close
-            val y1 = size.height - (((a - min) / range).toFloat() * size.height)
-            val y2 = size.height - (((b - min) / range).toFloat() * size.height)
-            drawLine(if (b >= a) Green else Red, Offset((i - 1) * dx, y1), Offset(i * dx, y2), strokeWidth = 2.2f, cap = StrokeCap.Round)
+private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: MarketSnapshot) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("الاتجاه: ${frame?.trend ?: "غير محدد"}", color = when (frame?.trend) { "صاعد" -> Green; "هابط" -> Red; else -> Muted }, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+            Text("شموع مغلقة • بيانات السوق", color = Muted, fontSize = 10.sp)
         }
+        Canvas(Modifier.fillMaxWidth().height(270.dp).background(Panel, RoundedCornerShape(8.dp))) {
+            val values = candles.takeLast(100)
+            if (values.size < 2) return@Canvas
+            val rawMin = values.minOf { it.low }
+            val rawMax = values.maxOf { it.high }
+            val padding = ((rawMax - rawMin) * 0.08).takeIf { it > 0 } ?: (rawMax * 0.002)
+            val min = rawMin - padding
+            val max = rawMax + padding
+            val range = (max - min).takeIf { it > 0 } ?: 1.0
+            val plotHeight = size.height * 0.78f
+            val volumeTop = size.height * 0.82f
+            val dx = size.width / values.size.toFloat()
+            val bodyWidth = (dx * 0.62f).coerceAtLeast(2f)
+            fun y(price: Double): Float = plotHeight - (((price - min) / range).toFloat() * plotHeight)
+
+            // Price grid
+            for (i in 0..4) {
+                val gy = plotHeight * i / 4f
+                drawLine(Color(0xFF26354B), Offset(0f, gy), Offset(size.width, gy), 1f)
+            }
+
+            // Fibonacci retracement levels, calculated by the market engine from the latest confirmed swing.
+            val fibLevels = listOf(
+                frame?.fib236, frame?.fib382, frame?.fib500, frame?.fib618, frame?.fib786
+            )
+            val fibColors = listOf(Color(0xFF6CB6FF), Color(0xFF9B8CFF), Color(0xFFFFC66D), Color(0xFF65D6C4), Color(0xFFE69AC7))
+            fibLevels.forEachIndexed { index, level ->
+                if (level != null && level in min..max) {
+                    val yy = y(level)
+                    drawLine(fibColors[index].copy(alpha = 0.72f), Offset(0f, yy), Offset(size.width, yy), 1.1f)
+                }
+            }
+
+            // Support and resistance zones from confirmed market structure.
+            frame?.support?.let { level ->
+                if (level in min..max) drawLine(Green.copy(alpha = 0.95f), Offset(0f, y(level)), Offset(size.width, y(level)), 1.8f)
+            }
+            frame?.resistance?.let { level ->
+                if (level in min..max) drawLine(Red.copy(alpha = 0.95f), Offset(0f, y(level)), Offset(size.width, y(level)), 1.8f)
+            }
+
+            // Confirmed swing points: three candles on either side prevent premature pivot marking.
+            val pivots = mutableListOf<Pair<Int, String>>()
+            for (i in 3 until values.size - 3) {
+                if ((i - 3 until i + 4).all { it == i || values[i].low < values[it].low }) pivots.add(i to "low")
+                if ((i - 3 until i + 4).all { it == i || values[i].high > values[it].high }) pivots.add(i to "high")
+            }
+            val rising = frame?.trend == "صاعد"
+            val falling = frame?.trend == "هابط"
+            val selectedPivots = pivots.filter { it.second == if (rising) "low" else "high" }.takeLast(2)
+            if (selectedPivots.size == 2 && (rising || falling)) {
+                val first = selectedPivots[0]
+                val second = selectedPivots[1]
+                val p1 = if (rising) values[first.first].low else values[first.first].high
+                val p2 = if (rising) values[second.first].low else values[second.first].high
+                val x1 = (first.first + 0.5f) * dx
+                val x2 = (second.first + 0.5f) * dx
+                val y1 = y(p1)
+                val y2 = y(p2)
+                val slope = (y2 - y1) / (x2 - x1).coerceAtLeast(1f)
+                val endY = y2 + slope * (size.width - x2)
+                val trendColor = if (rising) Green else Red
+                drawLine(trendColor, Offset(x1, y1), Offset(size.width, endY.coerceIn(0f, plotHeight)), 2.6f, cap = StrokeCap.Round)
+                drawCircle(trendColor, 4f, Offset(x1, y1))
+                drawCircle(trendColor, 4f, Offset(x2, y2))
+            }
+
+            // Candlestick wicks and real candle bodies.
+            values.forEachIndexed { index, candle ->
+                val x = (index + 0.5f) * dx
+                val bullish = candle.close >= candle.open
+                val color = if (bullish) Green else Red
+                drawLine(color, Offset(x, y(candle.high)), Offset(x, y(candle.low)), strokeWidth = 1.35f, cap = StrokeCap.Round)
+                val top = y(maxOf(candle.open, candle.close))
+                val bottom = y(minOf(candle.open, candle.close))
+                val bodyHeight = (bottom - top).coerceAtLeast(1.8f)
+                drawRect(color, Offset(x - bodyWidth / 2f, top), androidx.compose.ui.geometry.Size(bodyWidth, bodyHeight))
+            }
+
+            // Entry, invalidation and targets are drawn only when the engine has a non-WAIT scenario.
+            fun drawTradeLevel(level: Double?, color: Color, thickness: Float) {
+                if (level != null && level in min..max) {
+                    val yy = y(level)
+                    drawLine(color.copy(alpha = 0.95f), Offset(0f, yy), Offset(size.width, yy), thickness)
+                }
+            }
+            drawTradeLevel(snapshot.entry, Cyan, 1.5f)
+            drawTradeLevel(snapshot.stop, Red, 2f)
+            drawTradeLevel(snapshot.target1, Green, 1.5f)
+            drawTradeLevel(snapshot.target2, Green.copy(alpha = 0.65f), 1.2f)
+
+            // Volume histogram in the lower strip.
+            val maxVolume = values.maxOf { it.volume }.takeIf { it > 0 } ?: 1.0
+            val maxBarHeight = size.height - volumeTop - 3f
+            values.forEachIndexed { index, candle ->
+                val x = (index + 0.5f) * dx
+                val barHeight = (candle.volume / maxVolume).toFloat() * maxBarHeight
+                val color = if (candle.close >= candle.open) Green else Red
+                drawRect(color.copy(alpha = 0.48f), Offset(x - bodyWidth / 2f, size.height - barHeight), androidx.compose.ui.geometry.Size(bodyWidth, barHeight))
+            }
+            drawLine(Color(0xFF52627A), Offset(0f, volumeTop), Offset(size.width, volumeTop), 1f)
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text("● شموع صاعدة", color = Green, fontSize = 9.sp)
+            Text("● هابطة", color = Red, fontSize = 9.sp)
+            Text("— فيبوناتشي", color = Color(0xFF9B8CFF), fontSize = 9.sp)
+            Text("حجم التداول", color = Muted, fontSize = 9.sp)
+        }
+        Text("الدعم أخضر • المقاومة أحمر • خط الاتجاه يتحدد من آخر قاعين/قمتين مؤكدتين", color = Muted, fontSize = 9.sp)
     }
 }
 
