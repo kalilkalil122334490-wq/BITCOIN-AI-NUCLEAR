@@ -138,3 +138,62 @@ def mfi(highs: Sequence[float], lows: Sequence[float], closes: Sequence[float], 
         p=sum(pos[i-period+1:i+1]); n=sum(neg[i-period+1:i+1])
         out[i]=100.0 if n==0 and p>0 else 50.0 if n==0 else 100.0-100.0/(1.0+p/n)
     return out
+
+
+def adx(highs: Sequence[float], lows: Sequence[float], closes: Sequence[float], period: int = 14):
+    """Return +DI, -DI and ADX using Wilder smoothing."""
+    _same_length(highs,lows,closes)
+    if period < 1: raise ValueError("period must be >= 1")
+    plus=[0.0]*len(highs); minus=[0.0]*len(highs)
+    for i in range(1,len(highs)):
+        up=highs[i]-highs[i-1]; down=lows[i-1]-lows[i]
+        plus[i]=up if up>down and up>0 else 0.0
+        minus[i]=down if down>up and down>0 else 0.0
+    tr=wilder_smooth(true_range(highs,lows,closes),period)
+    psm=wilder_smooth(plus,period); msm=wilder_smooth(minus,period)
+    pdi: list[float | None]=[None]*len(highs); mdi: list[float | None]=[None]*len(highs)
+    dx: list[float]=[0.0]*len(highs)
+    for i in range(len(highs)):
+        if tr[i] is not None and tr[i] != 0 and psm[i] is not None and msm[i] is not None:
+            pdi[i]=100.0*psm[i]/tr[i]; mdi[i]=100.0*msm[i]/tr[i]
+            denom=pdi[i]+mdi[i]
+            dx[i]=0.0 if denom==0 else 100.0*abs(pdi[i]-mdi[i])/denom
+    adx_values=wilder_smooth(dx,period)
+    return pdi,mdi,adx_values
+
+def donchian_channels(highs: Sequence[float], lows: Sequence[float], period: int = 20):
+    _same_length(highs,lows)
+    if period < 1: raise ValueError("period must be >= 1")
+    upper: list[float | None]=[None]*len(highs); lower: list[float | None]=[None]*len(lows)
+    mid: list[float | None]=[None]*len(highs)
+    for i in range(period-1,len(highs)):
+        upper[i]=max(highs[i-period+1:i+1]); lower[i]=min(lows[i-period+1:i+1])
+        mid[i]=(upper[i]+lower[i])/2.0
+    return lower,mid,upper
+
+def cci(highs: Sequence[float], lows: Sequence[float], closes: Sequence[float], period: int = 20):
+    _same_length(highs,lows,closes)
+    if period < 1: raise ValueError("period must be >= 1")
+    tp=[(h+l+c)/3.0 for h,l,c in zip(highs,lows,closes)]
+    avg=sma(tp,period); out: list[float | None]=[None]*len(tp)
+    for i in range(period-1,len(tp)):
+        window=tp[i-period+1:i+1]; mean=avg[i]
+        deviation=sum(abs(x-mean) for x in window)/period
+        out[i]=0.0 if deviation==0 else (tp[i]-mean)/(0.015*deviation)
+    return out
+
+def realized_volatility(closes: Sequence[float], period: int = 20, annualization: float = 1.0):
+    """Rolling standard deviation of log returns; annualization is caller-defined."""
+    if period < 2: raise ValueError("period must be >= 2")
+    if annualization <= 0: raise ValueError("annualization must be positive")
+    from math import log
+    returns: list[float]=[]
+    for a,b in zip(closes,closes[1:]):
+        if a<=0 or b<=0: raise ValueError("closes must be positive")
+        returns.append(log(b/a))
+    out: list[float | None]=[None]*len(closes)
+    for i in range(period,len(closes)):
+        w=returns[i-period:i]; mean=sum(w)/period
+        variance=sum((x-mean)**2 for x in w)/(period-1)
+        out[i]=(variance*annualization)**0.5
+    return out
