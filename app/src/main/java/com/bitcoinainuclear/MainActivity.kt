@@ -201,7 +201,6 @@ private fun BitcoinDashboard() {
     }
 }
 
-@Composable
 private data class PatternMark(val name: String, val firstIndex: Int, val firstPrice: Double, val secondIndex: Int, val secondPrice: Double, val bullish: Boolean)
 
 private fun detectChartPatterns(input: List<Candle>): List<PatternMark> {
@@ -253,6 +252,7 @@ private fun detectChartPatterns(input: List<Candle>): List<PatternMark> {
     return marks.distinctBy { it.name }.take(3)
 }
 
+@Composable
 private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: MarketSnapshot, livePrice: Double) {
     val liveCandles = candles.toMutableList().also { list ->
         if (list.isNotEmpty() && livePrice.isFinite() && livePrice > 0.0) {
