@@ -3,45 +3,37 @@ package com.bitcoinainuclear
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.runtime.Composable
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 private val Navy = Color(0xFF0A1020)
 private val Panel = Color(0xFF151F33)
 private val Cyan = Color(0xFF54D6E8)
+private data class Quote(val price: String, val source: String, val time: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme(
-                primary = Cyan,
-                background = Navy,
-                surface = Panel,
-                onBackground = Color.White,
-                onSurface = Color.White
-            )) {
+            MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Navy, surface = Panel, onBackground = Color.White, onSurface = Color.White)) {
                 Dashboard()
             }
         }
@@ -50,22 +42,34 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 private fun Dashboard() {
-    Surface(modifier = Modifier.fillMaxSize(), color = Navy) {
-        Column(
-            modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+    var quote by remember { mutableStateOf<Quote?>(null) }
+    var message by remember { mutableStateOf("جارٍ الاتصال بمصادر السوق...") }
+    LaunchedEffect(Unit) {
+        while (true) {
+            val fresh = withContext(Dispatchers.IO) { loadQuote() }
+            if (fresh != null) { quote = fresh; message = "" }
+            else message = if (quote == null) "تعذر الاتصال. تحقق من الإنترنت." else "تعذر التحديث؛ هذا آخر سعر وصل."
+            delay(10_000)
+        }
+    }
+    Surface(Modifier.fillMaxSize(), color = Navy) {
+        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("BITCOIN AI NUCLEAR", color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Black)
-            Text("منصة استخبارات وتحليل البيتكوين", color = Color.LightGray, fontSize = 14.sp)
+            Text("منصة استخبارات وتحليل البيتكوين", color = Color.LightGray)
             Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("BTC / USDT", fontWeight = FontWeight.Bold, fontSize = 19.sp)
                         Spacer(Modifier.weight(1f))
-                        Text("غير متصل", color = Color(0xFFFFC66D), fontSize = 12.sp)
+                        Text(if (quote != null) "مباشر" else "غير متصل", color = if (quote != null) Color(0xFF55D6A0) else Color(0xFFFFC66D), fontSize = 12.sp)
                     }
-                    Text("لا توجد بيانات سوق مباشرة حالياً", color = Color.LightGray)
-                    Text("لن نعرض سعراً أو إشارة وهمية. سيتم تفعيل التحليل بعد ربط مصدر البيانات.", color = Color.Gray, fontSize = 12.sp)
+                    Text(quote?.let { "$" + it.price } ?: "--", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
+                    if (quote != null) {
+                        Text("المصدر: ${quote!!.source}", color = Color(0xFF55D6A0), fontSize = 12.sp)
+                        Text("آخر تحديث: ${quote!!.time}", color = Color.LightGray, fontSize = 12.sp)
+                    }
+                    if (message.isNotEmpty()) Text(message, color = Color.LightGray, fontSize = 12.sp)
+                    Text("تحديث تلقائي كل 10 ثوانٍ. السعر للمتابعة فقط.", color = Color.Gray, fontSize = 11.sp)
                 }
             }
             Text("محرك التحليل", color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold)
@@ -78,11 +82,35 @@ private fun Dashboard() {
                 Column(Modifier.padding(16.dp)) {
                     Text("حالة التطوير", color = Cyan, fontWeight = FontWeight.Bold)
                     Spacer(Modifier.height(6.dp))
-                    Text("الإصدار التأسيسي 0.1.0 — واجهة أولية فقط. لا يتم إرسال أوامر تداول.", color = Color.LightGray, fontSize = 13.sp)
+                    Text("الإصدار 0.2.0 — سعر BTC مباشر من مصادر عامة. بقية أدوات التحليل قيد التطوير.", color = Color.LightGray, fontSize = 13.sp)
                 }
             }
         }
     }
+}
+
+private fun loadQuote(): Quote? {
+    val sources = listOf(
+        Triple("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT", "Binance BTC/USDT", false),
+        Triple("https://api.coinbase.com/v2/prices/BTC-USD/spot", "Coinbase BTC/USD", true)
+    )
+    for ((address, name, coinbase) in sources) {
+        var c: HttpURLConnection? = null
+        try {
+            c = (URL(address).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"; connectTimeout = 8000; readTimeout = 8000
+            }
+            if (c.responseCode == 200) {
+                val body = c.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(body)
+                val raw = if (coinbase) json.getJSONObject("data").getString("amount") else json.getString("price")
+                val n = raw.toDoubleOrNull()
+                if (n != null && n > 0) return Quote(String.format(Locale.US, "%,.2f", n), name, SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date()))
+            }
+        } catch (_: Exception) {
+        } finally { c?.disconnect() }
+    }
+    return null
 }
 
 @Composable
