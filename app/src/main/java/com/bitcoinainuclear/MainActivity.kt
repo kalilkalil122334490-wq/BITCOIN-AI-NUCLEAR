@@ -24,6 +24,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.text.SimpleDateFormat
+import java.util.Date
 
 private val Navy = Color(0xFF0A1020)
 private val Panel = Color(0xFF151F33)
@@ -49,6 +51,20 @@ private fun BitcoinDashboard() {
     var snapshot by remember { mutableStateOf<MarketSnapshot?>(null) }
     var error by remember { mutableStateOf("جارٍ تحميل بيانات السوق الحقيقية...") }
     var refreshing by remember { mutableStateOf(false) }
+    var liveQuote by remember { mutableStateOf<Pair<Double, String>?>(null) }
+    var quoteUpdated by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        while (true) {
+            try {
+                liveQuote = withContext(Dispatchers.IO) { MarketEngine.loadLivePrice() }
+                quoteUpdated = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+            } catch (_: Exception) {
+                // Keep the last confirmed quote and let the market-data panel show connection errors.
+            }
+            delay(5_000)
+        }
+    }
 
     LaunchedEffect(interval) {
         while (true) {
@@ -78,15 +94,21 @@ private fun BitcoinDashboard() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("BTC / USDT", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
-                        Text(if (snapshot != null) "● LIVE" else "● OFFLINE", color = if (snapshot != null) Green else Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        Text(if (liveQuote != null || snapshot != null) "● LIVE" else "● OFFLINE", color = if (liveQuote != null || snapshot != null) Green else Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
                     }
-                    Text(snapshot?.let { "$" + String.format(Locale.US, "%,.2f", it.price) } ?: "--", fontSize = 32.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                    if (snapshot != null) {
+                    Text(
+                        liveQuote?.let { "$" + String.format(Locale.US, "%,.2f", it.first) }
+                            ?: snapshot?.let { "$" + String.format(Locale.US, "%,.2f", it.price) } ?: "--",
+                        fontSize = 32.sp, color = Color.White, fontWeight = FontWeight.Bold
+                    )
+                    if (liveQuote != null) {
+                        Text("${liveQuote!!.second}  •  ${quoteUpdated}", color = Green, fontSize = 11.sp)
+                    } else if (snapshot != null) {
                         Text("${snapshot!!.source}  •  ${snapshot!!.updated}", color = Green, fontSize = 11.sp)
                     }
                     if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan)
                     if (error.isNotEmpty()) Text(error, color = Red, fontSize = 12.sp)
-                    Text("تحديث تلقائي كل 30 ثانية • بيانات من منصات التداول العامة", color = Muted, fontSize = 10.sp)
+                    Text("السعر يتجدد كل 5 ثوانٍ • التحليل والشموع كل 30 ثانية", color = Muted, fontSize = 10.sp)
                 }
             }
 
