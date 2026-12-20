@@ -171,6 +171,8 @@ private fun BitcoinDashboard() {
                             Text("MACD Histogram: ${fmt(frame.macdHistogram)}   ADX: ${fmt(frame.adx)}", color = Color.LightGray, fontSize = 11.sp)
                             Text("Bollinger Upper/Lower: ${fmt(frame.bbUpper)} / ${fmt(frame.bbLower)}", color = Color.LightGray, fontSize = 11.sp)
                             Text("آخر قمة/قاع مؤكد: ${fmt(frame.swingHigh)} / ${fmt(frame.swingLow)}", color = Color.LightGray, fontSize = 11.sp)
+                            Text("نشاط الحجم: ${frame.volumeRatio?.let { String.format(Locale.US, "%.2fx", it) } ?: "غير متاح"}", color = if ((frame.volumeRatio ?: 0.0) >= 1.25) Color(0xFFFFC66D) else Muted, fontSize = 11.sp)
+                            frame.breakoutWarning?.let { Text("⚠ $it", color = Color(0xFFFFC66D), fontSize = 11.sp, fontWeight = FontWeight.Bold) }
                             Text("Fibonacci 23.6 / 38.2 / 50: ${fmt(frame.fib236)} / ${fmt(frame.fib382)} / ${fmt(frame.fib500)}", color = Cyan, fontSize = 10.sp)
                             Text("Fibonacci 61.8 / 78.6: ${fmt(frame.fib618)} / ${fmt(frame.fib786)}", color = Cyan, fontSize = 10.sp)
                         }
@@ -260,7 +262,11 @@ private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: M
             }
             val rising = frame?.trend == "صاعد"
             val falling = frame?.trend == "هابط"
-            val selectedPivots = pivots.filter { it.second == if (rising) "low" else "high" }.takeLast(2)
+            val directionalPivots = pivots.filter { it.second == if (rising) "low" else "high" }
+            val selectedPivots = directionalPivots.zipWithNext().lastOrNull { pair ->
+                if (rising) values[pair.second.first].low > values[pair.first.first].low
+                else values[pair.second.first].high < values[pair.first.first].high
+            }?.let { listOf(it.first, it.second) } ?: emptyList()
             if (selectedPivots.size == 2 && (rising || falling)) {
                 val first = selectedPivots[0]
                 val second = selectedPivots[1]
