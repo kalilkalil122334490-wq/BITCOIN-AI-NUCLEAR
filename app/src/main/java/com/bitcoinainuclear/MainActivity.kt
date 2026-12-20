@@ -53,6 +53,7 @@ private fun BitcoinDashboard() {
     var refreshing by remember { mutableStateOf(false) }
     var liveQuote by remember { mutableStateOf<Pair<Double, String>?>(null) }
     var quoteUpdated by remember { mutableStateOf("") }
+    var chartCandles by remember { mutableStateOf<List<Candle>>(emptyList()) }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -61,6 +62,18 @@ private fun BitcoinDashboard() {
                 quoteUpdated = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
             } catch (_: Exception) {
                 // Keep the last confirmed quote and let the market-data panel show connection errors.
+            }
+            delay(5_000)
+        }
+    }
+
+    LaunchedEffect(interval) {
+        while (true) {
+            try {
+                val latestCandles = withContext(Dispatchers.IO) { MarketEngine.loadChartCandles(interval) }
+                if (latestCandles.size >= 2) chartCandles = latestCandles
+            } catch (_: Exception) {
+                // Keep the last chart data visible during temporary network failures.
             }
             delay(5_000)
         }
@@ -108,7 +121,7 @@ private fun BitcoinDashboard() {
                     }
                     if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan)
                     if (error.isNotEmpty()) Text(error, color = Red, fontSize = 12.sp)
-                    Text("السعر يتجدد كل 5 ثوانٍ • التحليل والشموع كل 5 دقائق", color = Muted, fontSize = 10.sp)
+                    Text("السعر والشمعة الحالية يتحدثان كل 5 ثوانٍ • التحليل كل 5 دقائق", color = Muted, fontSize = 10.sp)
                 }
             }
 
@@ -124,7 +137,7 @@ private fun BitcoinDashboard() {
                 Text("مخطط الشموع اليابانية • $interval", color = Cyan, fontWeight = FontWeight.Bold)
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        PriceChart(data.candles, data.frames.firstOrNull { it.interval == interval }, data)
+                        PriceChart(chartCandles.ifEmpty { data.candles }, data.frames.firstOrNull { it.interval == interval }, data)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("الدعم: ${fmt(data.frames.firstOrNull { it.interval == interval }?.support)}", color = Green, fontSize = 11.sp)
                             Text("المقاومة: ${fmt(data.frames.firstOrNull { it.interval == interval }?.resistance)}", color = Red, fontSize = 11.sp)
@@ -191,7 +204,7 @@ private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: M
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("الاتجاه: ${frame?.trend ?: "غير محدد"}", color = when (frame?.trend) { "صاعد" -> Green; "هابط" -> Red; else -> Muted }, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("شموع مغلقة • بيانات السوق", color = Muted, fontSize = 10.sp)
+            Text("الشمعة الحالية • تحديث حي", color = Muted, fontSize = 10.sp)
         }
         Canvas(Modifier.fillMaxWidth().height(270.dp).background(Panel, RoundedCornerShape(8.dp))) {
             val values = candles.takeLast(100)
