@@ -80,11 +80,17 @@ object MarketEngine {
         val bearishFrames = directionalFrames.count { it.score < 0.0 }
         val selectedAdx = selectedFrame.adx
         val trendIsNotFlat = selectedAdx == null || selectedAdx >= 16.0
+        val higherFrames = frames.filter { it.interval == "4h" || it.interval == "1d" }
+            .filter { kotlin.math.abs(it.score) >= 0.18 }
+        val higherConfirmsBuy = higherFrames.any { it.score > 0.0 } && higherFrames.none { it.score < 0.0 }
+        val higherConfirmsSell = higherFrames.any { it.score < 0.0 } && higherFrames.none { it.score > 0.0 }
         val signal = when {
             frames.size < 4 -> "WAIT"
             !trendIsNotFlat -> "WAIT"
-            bullishFrames >= 4 && bullishFrames > bearishFrames && selectedFrame.score > 0.0 && score >= 0.48 -> "BUY"
-            bearishFrames >= 4 && bearishFrames > bullishFrames && selectedFrame.score < 0.0 && score <= -0.48 -> "SELL"
+            bullishFrames >= 4 && bullishFrames > bearishFrames && selectedFrame.score > 0.0 &&
+                higherConfirmsBuy && score >= 0.48 -> "BUY"
+            bearishFrames >= 4 && bearishFrames > bullishFrames && selectedFrame.score < 0.0 &&
+                higherConfirmsSell && score <= -0.48 -> "SELL"
             else -> "WAIT"
         }
         // This is an evidence-strength score, not a statistically calibrated win probability.
