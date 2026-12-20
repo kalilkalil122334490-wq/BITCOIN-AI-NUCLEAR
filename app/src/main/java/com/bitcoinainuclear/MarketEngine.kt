@@ -9,7 +9,14 @@ import java.util.Date
 import java.util.Locale
 
 data class Candle(val time: Long, val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double)
-data class FrameAnalysis(val interval: String, val trend: String, val rsi: Double?, val ema20: Double?, val ema50: Double?, val ema200: Double?, val support: Double?, val resistance: Double?, val atr: Double?, val score: Double)
+data class FrameAnalysis(
+    val interval: String, val trend: String, val rsi: Double?,
+    val ema20: Double?, val ema50: Double?, val ema200: Double?,
+    val support: Double?, val resistance: Double?, val atr: Double?, val score: Double,
+    val macdHistogram: Double?, val adx: Double?, val bbUpper: Double?, val bbLower: Double?,
+    val swingHigh: Double?, val swingLow: Double?,
+    val fib236: Double?, val fib382: Double?, val fib500: Double?, val fib618: Double?, val fib786: Double?
+)
 data class MarketSnapshot(
     val price: Double,
     val source: String,
@@ -129,7 +136,24 @@ object MarketEngine {
         }
         val recentHigh = highs.takeLast(50).maxOrNull()
         val recentLow = lows.takeLast(50).minOrNull()
-        return FrameAnalysis(tf, trend, rsi, e20, e50, e200, recentLow, recentHigh, atr, score.coerceIn(-1.0, 1.0))
+        val macd = macdHistogram(closes)
+        val adxValue = adxValue(candles)
+        val bands = bollinger(closes)
+        val pivots = confirmedPivots(candles)
+        val swing = pivots.zipWithNext().lastOrNull { it.first.second != it.second.second }
+        val fibs = if (swing != null) {
+            val start = swing.first.third
+            val end = swing.second.third
+            val distance = end - start
+            listOf(0.236, 0.382, 0.5, 0.618, 0.786).map { end - distance * it }
+        } else emptyList()
+        return FrameAnalysis(
+            tf, trend, rsi, e20, e50, e200, recentLow, recentHigh, atr, score.coerceIn(-1.0, 1.0),
+            macd, adxValue, bands.first, bands.second,
+            pivots.lastOrNull { it.second == "high" }?.third,
+            pivots.lastOrNull { it.second == "low" }?.third,
+            fibs.getOrNull(0), fibs.getOrNull(1), fibs.getOrNull(2), fibs.getOrNull(3), fibs.getOrNull(4)
+        )
     }
 
     private fun fetchPrice(): Pair<Double, String> {
@@ -239,6 +263,58 @@ object MarketEngine {
             if (connection.responseCode != 200) throw IllegalStateException("HTTP ${connection.responseCode}")
             return connection.inputStream.bufferedReader().use { it.readText() }
         } finally { connection?.disconnect() }
+    }
+
+
+    private fun emaSeries(v: List<Double>, p: Int): List<Double?> {
+        val out = MutableList<Double?>(v.size) { null }
+        if (v.size < p) return out
+        var value = v.take(p).average()
+        out[p - 1] = value
+        val alpha = 2.0 / (p + 1)
+        for (i in p until v.size) { value = v[i] * alpha + value * (1 - alpha); out[i] = value }
+        return out
+    }
+
+    private fun macdHistogram(v: List<Double>): Double? {
+        val fast = emaSeries(v, 12); val slow = emaSeries(v, 26)
+        val line = v.indices.map { i -> if (fast[i] != null && slow[i] != null) fast[i]!! - slow[i]!! else null }
+        val compact = line.filterNotNull()
+        if (compact.size < 9) return null
+        val signal = emaSeries(compact, 9).lastOrNull() ?: return null
+        return compact.last() - signal
+    }
+
+    private fun bollinger(v: List<Double>): Pair<Double?, Double?> {
+        if (v.size < 20) return null to null
+        val w = v.takeLast(20); val mean = w.average()
+        val sd = kotlin.math.sqrt(w.sumOf { (it - mean) * (it - mean) } / 20.0)
+        return (mean + 2 * sd) to (mean - 2 * sd)
+    }
+
+    private fun adxValue(c: List<Candle>, p: Int = 14): Double? {
+        if (c.size <= p + 1) return null
+        val dx = mutableListOf<Double>()
+        for (i in 1 until c.size) {
+            val up = c[i].high - c[i-1].high
+            val down = c[i-1].low - c[i].low
+            val plus = if (up > down && up > 0) up else 0.0
+            val minus = if (down > up && down > 0) down else 0.0
+            val tr = maxOf(c[i].high-c[i].low, kotlin.math.abs(c[i].high-c[i-1].close), kotlin.math.abs(c[i].low-c[i-1].close))
+            val pdi = if (tr == 0.0) 0.0 else plus / tr * 100
+            val mdi = if (tr == 0.0) 0.0 else minus / tr * 100
+            dx.add(if (pdi + mdi == 0.0) 0.0 else kotlin.math.abs(pdi-mdi)/(pdi+mdi)*100)
+        }
+        return if (dx.size < p) null else dx.takeLast(p).average()
+    }
+
+    private fun confirmedPivots(c: List<Candle>): List<Triple<Int, String, Double>> {
+        val out = mutableListOf<Triple<Int, String, Double>>()
+        for (i in 3 until c.size - 3) {
+            if ((i-3 until i+4).all { it == i || c[i].high > c[it].high }) out.add(Triple(i, "high", c[i].high))
+            if ((i-3 until i+4).all { it == i || c[i].low < c[it].low }) out.add(Triple(i, "low", c[i].low))
+        }
+        return out.sortedBy { it.first }
     }
 
     private fun ema(v: List<Double>, p: Int): Double? {
