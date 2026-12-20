@@ -3,122 +3,179 @@ package com.bitcoinainuclear
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.background
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
-import java.net.HttpURLConnection
-import java.net.URL
-import java.text.SimpleDateFormat
-import java.util.Date
 import java.util.Locale
 
 private val Navy = Color(0xFF0A1020)
 private val Panel = Color(0xFF151F33)
 private val Cyan = Color(0xFF54D6E8)
-private data class Quote(val price: String, val source: String, val time: String)
+private val Green = Color(0xFF55D6A0)
+private val Red = Color(0xFFFF6B75)
+private val Muted = Color(0xFF9BAAC1)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme(colorScheme = darkColorScheme(primary = Cyan, background = Navy, surface = Panel, onBackground = Color.White, onSurface = Color.White)) {
-                Dashboard()
+                BitcoinDashboard()
             }
         }
     }
 }
 
 @Composable
-private fun Dashboard() {
-    var quote by remember { mutableStateOf<Quote?>(null) }
-    var message by remember { mutableStateOf("جارٍ الاتصال بمصادر السوق...") }
-    LaunchedEffect(Unit) {
+private fun BitcoinDashboard() {
+    var interval by remember { mutableStateOf("15m") }
+    var snapshot by remember { mutableStateOf<MarketSnapshot?>(null) }
+    var error by remember { mutableStateOf("جارٍ تحميل بيانات السوق الحقيقية...") }
+    var refreshing by remember { mutableStateOf(false) }
+
+    LaunchedEffect(interval) {
         while (true) {
-            val fresh = withContext(Dispatchers.IO) { loadQuote() }
-            if (fresh != null) { quote = fresh; message = "" }
-            else message = if (quote == null) "تعذر الاتصال. تحقق من الإنترنت." else "تعذر التحديث؛ هذا آخر سعر وصل."
-            delay(10_000)
+            refreshing = true
+            try {
+                val fresh = withContext(Dispatchers.IO) { MarketEngine.load(interval) }
+                snapshot = fresh
+                error = ""
+            } catch (e: Exception) {
+                error = e.message ?: "تعذر تحميل بيانات السوق"
+            } finally {
+                refreshing = false
+            }
+            delay(30_000)
         }
     }
-    Surface(Modifier.fillMaxSize(), color = Navy) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Text("BITCOIN AI NUCLEAR", color = Cyan, fontSize = 23.sp, fontWeight = FontWeight.Black)
-            Text("منصة استخبارات وتحليل البيتكوين", color = Color.LightGray)
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("BTC / USDT", fontWeight = FontWeight.Bold, fontSize = 19.sp)
-                        Spacer(Modifier.weight(1f))
-                        Text(if (quote != null) "مباشر" else "غير متصل", color = if (quote != null) Color(0xFF55D6A0) else Color(0xFFFFC66D), fontSize = 12.sp)
-                    }
-                    Text(quote?.let { "$" + it.price } ?: "--", color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.Bold)
-                    if (quote != null) {
-                        Text("المصدر: ${quote!!.source}", color = Color(0xFF55D6A0), fontSize = 12.sp)
-                        Text("آخر تحديث: ${quote!!.time}", color = Color.LightGray, fontSize = 12.sp)
-                    }
-                    if (message.isNotEmpty()) Text(message, color = Color.LightGray, fontSize = 12.sp)
-                    Text("تحديث تلقائي كل 10 ثوانٍ. السعر للمتابعة فقط.", color = Color.Gray, fontSize = 11.sp)
-                }
-            }
-            Text("محرك التحليل", color = Cyan, fontSize = 18.sp, fontWeight = FontWeight.Bold)
-            FeatureCard("هيكل السوق", "اكتشاف القمم والقيعان والاتجاه والقنوات")
-            FeatureCard("فيبوناتشي التكيفي", "مستويات التصحيح والامتداد حسب آخر موجة مؤكدة")
-            FeatureCard("السيولة وتدفق الأوامر", "دفتر الأوامر والاختراقات الكاذبة عند توفر البيانات")
-            FeatureCard("الأنماط والتقلب", "Harmonic patterns وتصنيف أنظمة السوق")
-            FeatureCard("التوصيات وإدارة المخاطر", "BUY / SELL / WAIT مع الدخول والإبطال والأهداف والأسباب")
-            Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("حالة التطوير", color = Cyan, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(6.dp))
-                    Text("الإصدار 0.2.0 — سعر BTC مباشر من مصادر عامة. بقية أدوات التحليل قيد التطوير.", color = Color.LightGray, fontSize = 13.sp)
-                }
-            }
-        }
-    }
-}
 
-private fun loadQuote(): Quote? {
-    val sources = listOf(
-        Triple("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT", "Binance BTC/USDT", false),
-        Triple("https://api.coinbase.com/v2/prices/BTC-USD/spot", "Coinbase BTC/USD", true)
-    )
-    for ((address, name, coinbase) in sources) {
-        var c: HttpURLConnection? = null
-        try {
-            c = (URL(address).openConnection() as HttpURLConnection).apply {
-                requestMethod = "GET"; connectTimeout = 8000; readTimeout = 8000
+    Surface(Modifier.fillMaxSize(), color = Navy) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text("BITCOIN AI NUCLEAR", color = Cyan, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Text("منصة تحليل البيتكوين متعددة الأطر", color = Muted, fontSize = 13.sp)
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("BTC / USDT", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.weight(1f))
+                        Text(if (snapshot != null) "● LIVE" else "● OFFLINE", color = if (snapshot != null) Green else Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                    }
+                    Text(snapshot?.let { "$" + String.format(Locale.US, "%,.2f", it.price) } ?: "--", fontSize = 32.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                    if (snapshot != null) {
+                        Text("${snapshot!!.source}  •  ${snapshot!!.updated}", color = Green, fontSize = 11.sp)
+                    }
+                    if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan)
+                    if (error.isNotEmpty()) Text(error, color = Red, fontSize = 12.sp)
+                    Text("تحديث تلقائي كل 30 ثانية • بيانات من منصات التداول العامة", color = Muted, fontSize = 10.sp)
+                }
             }
-            if (c.responseCode == 200) {
-                val body = c.inputStream.bufferedReader().use { it.readText() }
-                val json = JSONObject(body)
-                val raw = if (coinbase) json.getJSONObject("data").getString("amount") else json.getString("price")
-                val n = raw.toDoubleOrNull()
-                if (n != null && n > 0) return Quote(String.format(Locale.US, "%,.2f", n), name, SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date()))
+
+            Text("الإطار الزمني", color = Cyan, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MarketEngine.intervals.forEach { tf ->
+                    FilterChip(selected = interval == tf, onClick = { interval = tf }, label = { Text(tf) })
+                }
             }
-        } catch (_: Exception) {
-        } finally { c?.disconnect() }
+
+            if (snapshot != null) {
+                val data = snapshot!!
+                Text("مخطط السعر • $interval", color = Cyan, fontWeight = FontWeight.Bold)
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp)) {
+                        PriceChart(data.candles)
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                            Text("الدعم: ${fmt(data.frames.firstOrNull { it.interval == interval }?.support)}", color = Green, fontSize = 11.sp)
+                            Text("المقاومة: ${fmt(data.frames.firstOrNull { it.interval == interval }?.resistance)}", color = Red, fontSize = 11.sp)
+                        }
+                    }
+                }
+
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("قرار المحرك", color = Cyan, fontWeight = FontWeight.Bold)
+                        Text(data.signal, color = when (data.signal) { "BUY" -> Green; "SELL" -> Red; else -> Color(0xFFFFC66D) }, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                        Text("درجة الثقة الحسابية: ${data.confidence}% • ليست احتمال ربح مضموناً", color = Muted, fontSize = 11.sp)
+                        data.entry?.let { Text("منطقة الدخول المرجعية: ${fmt(it)}", color = Color.White, fontSize = 13.sp) }
+                        data.stop?.let { Text("وقف الإبطال: ${fmt(it)}", color = Red, fontSize = 13.sp) }
+                        data.target1?.let { Text("الهدف الأول: ${fmt(it)}", color = Green, fontSize = 13.sp) }
+                        data.target2?.let { Text("الهدف الثاني: ${fmt(it)}", color = Green, fontSize = 13.sp) }
+                        data.reasons.forEach { Text("• $it", color = Color.LightGray, fontSize = 12.sp) }
+                    }
+                }
+
+                Text("تحليل الأطر الزمنية", color = Cyan, fontWeight = FontWeight.Bold)
+                data.frames.forEach { frame ->
+                    Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                                Text(frame.interval, color = Cyan, fontWeight = FontWeight.Bold)
+                                Text(frame.trend, color = if (frame.score > 0.15) Green else if (frame.score < -0.15) Red else Muted)
+                            }
+                            Text("RSI: ${fmt(frame.rsi)}   EMA20: ${fmt(frame.ema20)}   EMA50: ${fmt(frame.ema50)}", color = Color.LightGray, fontSize = 11.sp)
+                            Text("EMA200: ${fmt(frame.ema200)}   ATR: ${fmt(frame.atr)}", color = Color.LightGray, fontSize = 11.sp)
+                        }
+                    }
+                }
+
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("السيولة وتدفق الصفقات", color = Cyan, fontWeight = FontWeight.Bold)
+                        Text("اختلال دفتر الأوامر: ${data.bookImbalance?.let { String.format(Locale.US, "%.3f", it) } ?: "غير متاح"}", color = Color.LightGray, fontSize = 12.sp)
+                        Text("نسبة حجم الشراء بالصفقات: ${data.buyVolumeRatio?.let { String.format(Locale.US, "%.1f%%", it * 100) } ?: "غير متاح"}", color = Color.LightGray, fontSize = 12.sp)
+                        data.warnings.forEach { Text("تنبيه: $it", color = Color(0xFFFFC66D), fontSize = 11.sp) }
+                    }
+                }
+            } else {
+                Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("بانتظار بيانات السوق", color = Cyan, fontWeight = FontWeight.Bold)
+                        Text("لن يصدر التطبيق توصية قبل وصول شموع وأسعار حقيقية.", color = Muted, fontSize = 12.sp)
+                    }
+                }
+            }
+            Text("تنبيه المخاطر: التحليل آلي ومساند للقرار فقط. لا توجد أرباح مضمونة ولا يتم تنفيذ أوامر تداول.", color = Muted, fontSize = 10.sp)
+            Text("BITCOIN AI NUCLEAR • إصدار التطوير 0.3", color = Cyan, fontSize = 10.sp)
+        }
     }
-    return null
 }
 
 @Composable
-private fun FeatureCard(title: String, detail: String) {
-    Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(15.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(title, color = Cyan, fontWeight = FontWeight.Bold)
-            Text(detail, color = Color.LightGray, fontSize = 13.sp)
+private fun PriceChart(candles: List<Candle>) {
+    Canvas(Modifier.fillMaxWidth().height(190.dp).background(Panel, RoundedCornerShape(8.dp))) {
+        val values = candles.takeLast(90)
+        if (values.size < 2) return@Canvas
+        val min = values.minOf { it.low }
+        val max = values.maxOf { it.high }
+        val range = (max - min).takeIf { it > 0 } ?: 1.0
+        val dx = size.width / (values.size - 1)
+        for (i in 1 until values.size) {
+            val a = values[i - 1].close
+            val b = values[i].close
+            val y1 = size.height - (((a - min) / range).toFloat() * size.height)
+            val y2 = size.height - (((b - min) / range).toFloat() * size.height)
+            drawLine(if (b >= a) Green else Red, Offset((i - 1) * dx, y1), Offset(i * dx, y2), strokeWidth = 2.2f, cap = StrokeCap.Round)
         }
     }
 }
+
+private fun fmt(value: Double?): String = value?.let { String.format(Locale.US, "%,.2f", it) } ?: "—"
