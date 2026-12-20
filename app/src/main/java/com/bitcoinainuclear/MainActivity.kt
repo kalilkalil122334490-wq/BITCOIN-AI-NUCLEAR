@@ -247,11 +247,16 @@ private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: M
                 if (level in min..max) drawLine(Red.copy(alpha = 0.95f), Offset(0f, y(level)), Offset(size.width, y(level)), 1.8f)
             }
 
-            // Confirmed swing points: three candles on either side prevent premature pivot marking.
+            // Trendline anchors come from the engine's closed-candle snapshot, never the moving candle.
+            // The pivot must have three closed candles on both sides before it can anchor a line.
+            val structureCandles = snapshot.candles.takeLast(100)
             val pivots = mutableListOf<Pair<Int, String>>()
-            for (i in 3 until values.size - 3) {
-                if ((i - 3 until i + 4).all { it == i || values[i].low < values[it].low }) pivots.add(i to "low")
-                if ((i - 3 until i + 4).all { it == i || values[i].high > values[it].high }) pivots.add(i to "high")
+            for (i in 3 until structureCandles.size - 3) {
+                val pivotTime = structureCandles[i].time
+                val chartIndex = values.indexOfFirst { it.time == pivotTime }
+                if (chartIndex < 0) continue
+                if ((i - 3 until i + 4).all { it == i || structureCandles[i].low < structureCandles[it].low }) pivots.add(chartIndex to "low")
+                if ((i - 3 until i + 4).all { it == i || structureCandles[i].high > structureCandles[it].high }) pivots.add(chartIndex to "high")
             }
             val rising = frame?.trend == "صاعد"
             val falling = frame?.trend == "هابط"
