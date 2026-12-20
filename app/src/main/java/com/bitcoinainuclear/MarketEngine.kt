@@ -74,12 +74,20 @@ object MarketEngine {
             score += ((flow - 0.5) * 2.0).coerceIn(-1.0, 1.0) * 0.08
             evidence.add("حجم صفقات الشراء: ${"%.0f".format(Locale.US, flow * 100)}%")
         }
+        // Require broad multi-timeframe agreement before publishing a directional setup.
+        val directionalFrames = frames.filter { kotlin.math.abs(it.score) >= 0.18 }
+        val bullishFrames = directionalFrames.count { it.score > 0.0 }
+        val bearishFrames = directionalFrames.count { it.score < 0.0 }
+        val selectedAdx = selectedFrame.adx
+        val trendIsNotFlat = selectedAdx == null || selectedAdx >= 16.0
         val signal = when {
-            frames.size < 3 -> "WAIT"
-            score >= 0.48 -> "BUY"
-            score <= -0.48 -> "SELL"
+            frames.size < 4 -> "WAIT"
+            !trendIsNotFlat -> "WAIT"
+            bullishFrames >= 4 && bullishFrames > bearishFrames && selectedFrame.score > 0.0 && score >= 0.48 -> "BUY"
+            bearishFrames >= 4 && bearishFrames > bullishFrames && selectedFrame.score < 0.0 && score <= -0.48 -> "SELL"
             else -> "WAIT"
         }
+        // This is an evidence-strength score, not a statistically calibrated win probability.
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
         val atr = selectedFrame.atr ?: (price * 0.005)
         val entry = if (signal == "WAIT") null else price
