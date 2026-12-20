@@ -1,0 +1,222 @@
+package com.bitcoinainuclear
+
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+data class Candle(val time: Long, val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double)
+data class FrameAnalysis(val interval: String, val trend: String, val rsi: Double?, val ema20: Double?, val ema50: Double?, val ema200: Double?, val support: Double?, val resistance: Double?, val atr: Double?, val score: Double)
+data class MarketSnapshot(
+    val price: Double,
+    val source: String,
+    val updated: String,
+    val candles: List<Candle>,
+    val frames: List<FrameAnalysis>,
+    val bookImbalance: Double?,
+    val buyVolumeRatio: Double?,
+    val signal: String,
+    val confidence: Int,
+    val entry: Double?,
+    val stop: Double?,
+    val target1: Double?,
+    val target2: Double?,
+    val reasons: List<String>,
+    val warnings: List<String>
+)
+
+object MarketEngine {
+    val intervals = listOf("1m", "5m", "15m", "30m", "1h", "4h", "1d")
+
+    fun load(interval: String): MarketSnapshot {
+        val warnings = mutableListOf<String>()
+        val priceResult = fetchPrice()
+        val price = priceResult.first
+        val source = priceResult.second
+        val selected = fetchCandles(interval)
+        if (selected.size < 60) throw IllegalStateException("بيانات الشموع غير كافية")
+        val frames = mutableListOf<FrameAnalysis>()
+        for (tf in intervals) {
+            try {
+                val data = if (tf == interval) selected else fetchCandles(tf)
+                if (data.size >= 60) frames.add(analyzeFrame(tf, data))
+                else warnings.add("بيانات $tf غير كافية")
+            } catch (_: Exception) {
+                warnings.add("تعذر تحميل إطار $tf")
+            }
+        }
+        val book = try { fetchBookImbalance() } catch (_: Exception) { null }
+        val flow = try { fetchBuyVolumeRatio() } catch (_: Exception) { null }
+        if (book == null) warnings.add("بيانات دفتر الأوامر غير متاحة")
+        if (flow == null) warnings.add("بيانات تدفق الصفقات غير متاحة")
+        val selectedFrame = frames.firstOrNull { it.interval == interval } ?: analyzeFrame(interval, selected)
+        val multi = frames.map { it.score }.filter { it != 0.0 }
+        val aligned = if (multi.isEmpty()) 0.0 else multi.average()
+        val evidence = mutableListOf<String>()
+        var score = selectedFrame.score * 0.65 + aligned * 0.35
+        evidence.add("اتجاه المتوسطات: ${selectedFrame.trend}")
+        selectedFrame.rsi?.let { evidence.add("RSI: ${"%.1f".format(Locale.US, it)}") }
+        if (book != null) {
+            score += book.coerceIn(-1.0, 1.0) * 0.12
+            evidence.add("توازن دفتر الأوامر: ${if (book > 0.08) "شراء" else if (book < -0.08) "بيع" else "محايد"}")
+        }
+        if (flow != null) {
+            score += ((flow - 0.5) * 2.0).coerceIn(-1.0, 1.0) * 0.08
+            evidence.add("حجم صفقات الشراء: ${"%.0f".format(Locale.US, flow * 100)}%")
+        }
+        val signal = when {
+            frames.size < 3 -> "WAIT"
+            score >= 0.48 -> "BUY"
+            score <= -0.48 -> "SELL"
+            else -> "WAIT"
+        }
+        val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
+        val atr = selectedFrame.atr ?: (price * 0.005)
+        val entry = if (signal == "WAIT") null else price
+        val stop = when (signal) {
+            "BUY" -> price - atr * 1.5
+            "SELL" -> price + atr * 1.5
+            else -> null
+        }
+        val target1 = when (signal) {
+            "BUY" -> price + atr * 1.5
+            "SELL" -> price - atr * 1.5
+            else -> null
+        }
+        val target2 = when (signal) {
+            "BUY" -> price + atr * 2.5
+            "SELL" -> price - atr * 2.5
+            else -> null
+        }
+        if (signal == "WAIT") evidence.add("الأدلة غير كافية أو متعارضة؛ لا توجد صفقة")
+        return MarketSnapshot(
+            price, source,
+            SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date()),
+            selected, frames, book, flow, signal, confidence, entry, stop, target1, target2,
+            evidence, warnings.distinct()
+        )
+    }
+
+    private fun analyzeFrame(tf: String, candles: List<Candle>): FrameAnalysis {
+        val closes = candles.map { it.close }
+        val highs = candles.map { it.high }
+        val lows = candles.map { it.low }
+        val e20 = ema(closes, 20)
+        val e50 = ema(closes, 50)
+        val e200 = if (closes.size >= 200) ema(closes, 200) else null
+        val rsi = rsi(closes, 14)
+        val atr = atr(candles, 14)
+        val last = closes.last()
+        val fast = e20 ?: last
+        val mid = e50 ?: last
+        val slow = e200 ?: mid
+        var score = 0.0
+        if (last > fast) score += 0.25 else score -= 0.25
+        if (fast > mid) score += 0.30 else score -= 0.30
+        if (e200 != null) { if (mid > slow) score += 0.25 else score -= 0.25 }
+        if (rsi != null) {
+            if (rsi in 52.0..68.0) score += 0.20
+            else if (rsi in 32.0..48.0) score -= 0.20
+            else if (rsi > 75 || rsi < 25) score *= 0.65
+        }
+        val trend = when {
+            score > 0.18 -> "صاعد"
+            score < -0.18 -> "هابط"
+            else -> "عرضي / مختلط"
+        }
+        val recentHigh = highs.takeLast(50).maxOrNull()
+        val recentLow = lows.takeLast(50).minOrNull()
+        return FrameAnalysis(tf, trend, rsi, e20, e50, e200, recentLow, recentHigh, atr, score.coerceIn(-1.0, 1.0))
+    }
+
+    private fun fetchPrice(): Pair<Double, String> {
+        try {
+            val j = getJson("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT")
+            return j.getString("price").toDouble() to "Binance BTC/USDT"
+        } catch (_: Exception) {
+            val j = getJson("https://api.coinbase.com/v2/prices/BTC-USD/spot")
+            return j.getJSONObject("data").getString("amount").toDouble() to "Coinbase BTC/USD"
+        }
+    }
+
+    private fun fetchCandles(interval: String): List<Candle> {
+        val arr = getArray("https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=$interval&limit=250")
+        return (0 until arr.length()).map { i ->
+            val row = arr.getJSONArray(i)
+            Candle(row.getLong(0), row.getString(1).toDouble(), row.getString(2).toDouble(),
+                row.getString(3).toDouble(), row.getString(4).toDouble(), row.getString(5).toDouble())
+        }
+    }
+
+    private fun fetchBookImbalance(): Double {
+        val j = getJson("https://api.binance.com/api/v3/depth?symbol=BTCUSDT&limit=20")
+        val bids = j.getJSONArray("bids")
+        val asks = j.getJSONArray("asks")
+        var b = 0.0; var a = 0.0
+        for (i in 0 until bids.length()) b += bids.getJSONArray(i).getString(1).toDouble()
+        for (i in 0 until asks.length()) a += asks.getJSONArray(i).getString(1).toDouble()
+        return if (b + a == 0.0) 0.0 else (b - a) / (b + a)
+    }
+
+    private fun fetchBuyVolumeRatio(): Double {
+        val arr = getArray("https://api.binance.com/api/v3/aggTrades?symbol=BTCUSDT&limit=100")
+        var buy = 0.0; var total = 0.0
+        for (i in 0 until arr.length()) {
+            val row = arr.getJSONObject(i)
+            val qty = row.getString("q").toDouble()
+            total += qty
+            if (!row.getBoolean("m")) buy += qty
+        }
+        return if (total == 0.0) 0.5 else buy / total
+    }
+
+    private fun getJson(address: String): JSONObject = JSONObject(request(address))
+    private fun getArray(address: String): JSONArray = JSONArray(request(address))
+    private fun request(address: String): String {
+        var connection: HttpURLConnection? = null
+        try {
+            connection = (URL(address).openConnection() as HttpURLConnection).apply {
+                requestMethod = "GET"; connectTimeout = 9000; readTimeout = 9000
+                setRequestProperty("Accept", "application/json")
+                setRequestProperty("User-Agent", "BitcoinAINuclear/0.2")
+            }
+            if (connection.responseCode != 200) throw IllegalStateException("HTTP ${connection.responseCode}")
+            return connection.inputStream.bufferedReader().use { it.readText() }
+        } finally { connection?.disconnect() }
+    }
+
+    private fun ema(v: List<Double>, p: Int): Double? {
+        if (v.size < p) return null
+        var x = v.take(p).average()
+        val alpha = 2.0 / (p + 1)
+        for (i in p until v.size) x = v[i] * alpha + x * (1 - alpha)
+        return x
+    }
+
+    private fun rsi(v: List<Double>, p: Int): Double? {
+        if (v.size <= p) return null
+        var gains = 0.0; var losses = 0.0
+        for (i in 1..p) { val d = v[i] - v[i-1]; if (d > 0) gains += d else losses -= d }
+        var ag = gains / p; var al = losses / p
+        for (i in p+1 until v.size) {
+            val d = v[i] - v[i-1]
+            ag = (ag * (p-1) + maxOf(d, 0.0)) / p
+            al = (al * (p-1) + maxOf(-d, 0.0)) / p
+        }
+        return if (al == 0.0) 100.0 else 100.0 - 100.0 / (1.0 + ag / al)
+    }
+
+    private fun atr(c: List<Candle>, p: Int): Double? {
+        if (c.size <= p) return null
+        val tr = (1 until c.size).map { i ->
+            maxOf(c[i].high - c[i].low, kotlin.math.abs(c[i].high - c[i-1].close), kotlin.math.abs(c[i].low - c[i-1].close))
+        }
+        if (tr.size < p) return null
+        var value = tr.take(p).average()
+        for (i in p until tr.size) value = (value * (p - 1) + tr[i]) / p
+        return value
+    }
+}
