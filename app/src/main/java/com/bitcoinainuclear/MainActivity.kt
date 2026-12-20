@@ -78,7 +78,7 @@ private fun BitcoinDashboard() {
             } finally {
                 refreshing = false
             }
-            delay(30_000)
+            delay(300_000)
         }
     }
 
@@ -108,7 +108,7 @@ private fun BitcoinDashboard() {
                     }
                     if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan)
                     if (error.isNotEmpty()) Text(error, color = Red, fontSize = 12.sp)
-                    Text("السعر يتجدد كل 5 ثوانٍ • التحليل والشموع كل 30 ثانية", color = Muted, fontSize = 10.sp)
+                    Text("السعر يتجدد كل 5 ثوانٍ • التحليل والشموع كل 5 دقائق", color = Muted, fontSize = 10.sp)
                 }
             }
 
@@ -136,7 +136,7 @@ private fun BitcoinDashboard() {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("قرار المحرك", color = Cyan, fontWeight = FontWeight.Bold)
                         Text(data.signal, color = when (data.signal) { "BUY" -> Green; "SELL" -> Red; else -> Color(0xFFFFC66D) }, fontSize = 27.sp, fontWeight = FontWeight.Black)
-                        Text("درجة الثقة الحسابية: ${data.confidence}% • ليست احتمال ربح مضموناً", color = Muted, fontSize = 11.sp)
+                        Text("قوة توافق المؤشرات: ${data.confidence}% • ليست احتمال ربح أو نجاح مضموناً", color = Muted, fontSize = 11.sp)
                         data.entry?.let { Text("منطقة الدخول المرجعية: ${fmt(it)}", color = Color.White, fontSize = 13.sp) }
                         data.stop?.let { Text("وقف الإبطال: ${fmt(it)}", color = Red, fontSize = 13.sp) }
                         data.target1?.let { Text("الهدف الأول: ${fmt(it)}", color = Green, fontSize = 13.sp) }
