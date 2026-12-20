@@ -133,6 +133,11 @@ private fun BitcoinDashboard() {
                             }
                             Text("RSI: ${fmt(frame.rsi)}   EMA20: ${fmt(frame.ema20)}   EMA50: ${fmt(frame.ema50)}", color = Color.LightGray, fontSize = 11.sp)
                             Text("EMA200: ${fmt(frame.ema200)}   ATR: ${fmt(frame.atr)}", color = Color.LightGray, fontSize = 11.sp)
+                            Text("MACD Histogram: ${fmt(frame.macdHistogram)}   ADX: ${fmt(frame.adx)}", color = Color.LightGray, fontSize = 11.sp)
+                            Text("Bollinger Upper/Lower: ${fmt(frame.bbUpper)} / ${fmt(frame.bbLower)}", color = Color.LightGray, fontSize = 11.sp)
+                            Text("آخر قمة/قاع مؤكد: ${fmt(frame.swingHigh)} / ${fmt(frame.swingLow)}", color = Color.LightGray, fontSize = 11.sp)
+                            Text("Fibonacci 23.6 / 38.2 / 50: ${fmt(frame.fib236)} / ${fmt(frame.fib382)} / ${fmt(frame.fib500)}", color = Cyan, fontSize = 10.sp)
+                            Text("Fibonacci 61.8 / 78.6: ${fmt(frame.fib618)} / ${fmt(frame.fib786)}", color = Cyan, fontSize = 10.sp)
                         }
                     }
                 }
