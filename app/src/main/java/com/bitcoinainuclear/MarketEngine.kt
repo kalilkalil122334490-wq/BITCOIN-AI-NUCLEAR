@@ -186,7 +186,15 @@ object MarketEngine {
         }
     }
 
+    fun loadChartCandles(interval: String): List<Candle> = fetchRawCandles(interval)
+
     private fun fetchCandles(interval: String): List<Candle> {
+        val closed = closedCandles(fetchRawCandles(interval), interval)
+        if (closed.size >= 60) return closed
+        return closedCandles(fetchKrakenCandles(interval), interval)
+    }
+
+    private fun fetchRawCandles(interval: String): List<Candle> {
         try {
             val arr = getArray("https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=$interval&limit=250")
             val result = (0 until arr.length()).map { i ->
@@ -194,10 +202,9 @@ object MarketEngine {
                 Candle(row.getLong(0), row.getString(1).toDouble(), row.getString(2).toDouble(),
                     row.getString(3).toDouble(), row.getString(4).toDouble(), row.getString(5).toDouble())
             }
-            val closed = closedCandles(result, interval)
-            if (closed.size >= 60) return closed
+            if (result.size >= 2) return result
         } catch (_: Exception) { }
-        return closedCandles(fetchKrakenCandles(interval), interval)
+        return fetchKrakenCandles(interval)
     }
 
     private fun fetchKrakenCandles(interval: String): List<Candle> {
