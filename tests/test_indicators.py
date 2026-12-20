@@ -26,4 +26,25 @@ class IndicatorTests(unittest.TestCase):
         x=mfi([2,3,2,4],[1,2,1,3],[1.5,2.5,1.5,3.5],[10]*4,2)
         self.assertTrue(all(0<=v<=100 for v in x if v is not None))
 
+
+    def test_adx_outputs_aligned_series(self):
+        from engine.indicators import adx
+        h=[10,11,12,13,14,15,16,17]
+        l=[8,9,10,11,12,13,14,15]
+        c=[9,10,11,12,13,14,15,16]
+        p,m,a=adx(h,l,c,3)
+        self.assertEqual(len(p),len(h)); self.assertEqual(len(m),len(h)); self.assertEqual(len(a),len(h))
+    def test_donchian_channel(self):
+        from engine.indicators import donchian_channels
+        lo,mid,hi=donchian_channels([2,4,3],[1,2,0],2)
+        self.assertEqual(hi[1],4); self.assertEqual(lo[1],1)
+    def test_cci_constant_series_is_zero(self):
+        from engine.indicators import cci
+        x=cci([2]*5,[1]*5,[1.5]*5,3)
+        self.assertEqual(x[2],0.0)
+    def test_realized_volatility_flat_series(self):
+        from engine.indicators import realized_volatility
+        x=realized_volatility([100]*6,3)
+        self.assertEqual(x[3],0.0)
+
 if __name__ == "__main__": unittest.main()
