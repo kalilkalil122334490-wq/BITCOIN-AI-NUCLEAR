@@ -109,6 +109,12 @@ private fun BitcoinDashboard() {
             Text("BITCOIN AI NUCLEAR", color = Cyan, fontSize = 22.sp, fontWeight = FontWeight.Black)
             Text("منصة تحليل البيتكوين متعددة الأطر", color = Muted, fontSize = 13.sp)
             Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("🔔 إشعارات الهاتف تعمل", color = Cyan, fontWeight = FontWeight.Bold)
+                    Text("يراقب التطبيق إشارات BUY وSELL المؤكدة في الخلفية ويرسل تنبيهاً عند تغير الإشارة. قد يؤخر نظام Android الفحص الدوري لتوفير البطارية.", color = Muted, fontSize = 11.sp)
+                }
+            }
+            Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("BTC / USDT", fontSize = 18.sp, fontWeight = FontWeight.Bold)
