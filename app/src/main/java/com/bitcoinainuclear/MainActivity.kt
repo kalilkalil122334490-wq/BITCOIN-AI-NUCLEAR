@@ -256,6 +256,16 @@ private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: M
                 val endY = y2 + slope * (size.width - x2)
                 val trendColor = if (rising) Green else Red
                 drawLine(trendColor, Offset(x1, y1), Offset(size.width, endY.coerceIn(0f, plotHeight)), 2.6f, cap = StrokeCap.Round)
+                // Parallel channel boundary anchored to the latest confirmed opposite swing.
+                val opposite = pivots.lastOrNull { it.second != if (rising) "low" else "high" }
+                if (opposite != null) {
+                    val oppositePrice = if (rising) values[opposite.first].high else values[opposite.first].low
+                    val oppositeX = (opposite.first + 0.5f) * dx
+                    val channelOffset = y(oppositePrice) - (y1 + slope * (oppositeX - x1))
+                    val channelStart = (y1 + channelOffset).coerceIn(0f, plotHeight)
+                    val channelEnd = (endY + channelOffset).coerceIn(0f, plotHeight)
+                    drawLine(Cyan.copy(alpha = 0.72f), Offset(x1, channelStart), Offset(size.width, channelEnd), 1.5f)
+                }
                 drawCircle(trendColor, 4f, Offset(x1, y1))
                 drawCircle(trendColor, 4f, Offset(x2, y2))
             }
