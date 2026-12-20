@@ -15,7 +15,8 @@ data class FrameAnalysis(
     val support: Double?, val resistance: Double?, val atr: Double?, val score: Double,
     val macdHistogram: Double?, val adx: Double?, val bbUpper: Double?, val bbLower: Double?,
     val swingHigh: Double?, val swingLow: Double?,
-    val fib236: Double?, val fib382: Double?, val fib500: Double?, val fib618: Double?, val fib786: Double?
+    val fib236: Double?, val fib382: Double?, val fib500: Double?, val fib618: Double?, val fib786: Double?,
+    val breakoutWarning: String? = null, val volumeRatio: Double? = null
 )
 data class MarketSnapshot(
     val price: Double,
@@ -165,6 +166,19 @@ object MarketEngine {
         val levels = lockConfirmedLevels(tf, candles, pivots, last)
         val recentLow = levels.first
         val recentHigh = levels.second
+        val lastCandle = candles.lastOrNull()
+        val priorVolumes = candles.dropLast(1).takeLast(20).map { it.volume }
+        val volumeRatio = if (lastCandle != null && priorVolumes.isNotEmpty() && priorVolumes.average() > 0.0)
+            lastCandle.volume / priorVolumes.average() else null
+        val pivotResistance = pivots.lastOrNull { it.second == "high" && it.third > last }
+        val pivotSupport = pivots.lastOrNull { it.second == "low" && it.third < last }
+        val breakoutWarning = when {
+            lastCandle != null && volumeRatio != null && volumeRatio >= 1.25 && pivotResistance != null &&
+                lastCandle.high > pivotResistance.third && lastCandle.close < pivotResistance.third -> "مصيدة اختراق صاعد محتملة؛ السعر عاد أسفل المقاومة مع حجم مرتفع"
+            lastCandle != null && volumeRatio != null && volumeRatio >= 1.25 && pivotSupport != null &&
+                lastCandle.low < pivotSupport.third && lastCandle.close > pivotSupport.third -> "مصيدة اختراق هابط محتملة؛ السعر عاد أعلى الدعم مع حجم مرتفع"
+            else -> null
+        }
         val swing = pivots.zipWithNext().lastOrNull { it.first.second != it.second.second }
         val fibs = if (swing != null) {
             val start = swing.first.third
@@ -177,7 +191,8 @@ object MarketEngine {
             macd, adxValue, bands.first, bands.second,
             pivots.lastOrNull { it.second == "high" }?.third,
             pivots.lastOrNull { it.second == "low" }?.third,
-            fibs.getOrNull(0), fibs.getOrNull(1), fibs.getOrNull(2), fibs.getOrNull(3), fibs.getOrNull(4)
+            fibs.getOrNull(0), fibs.getOrNull(1), fibs.getOrNull(2), fibs.getOrNull(3), fibs.getOrNull(4),
+            breakoutWarning, volumeRatio
         )
     }
 
