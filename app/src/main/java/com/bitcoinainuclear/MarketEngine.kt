@@ -129,6 +129,10 @@ object MarketEngine {
             else if (rsi in 32.0..48.0) score -= 0.20
             else if (rsi > 75 || rsi < 25) score *= 0.65
         }
+        val macdSignal = macdHistogram(closes)
+        if (macdSignal != null) score += if (macdSignal > 0) 0.10 else if (macdSignal < 0) -0.10 else 0.0
+        val adxSignal = adxValue(candles)
+        if (adxSignal != null && adxSignal < 15.0) score *= 0.75
         val trend = when {
             score > 0.18 -> "صاعد"
             score < -0.18 -> "هابط"
@@ -136,8 +140,8 @@ object MarketEngine {
         }
         val recentHigh = highs.takeLast(50).maxOrNull()
         val recentLow = lows.takeLast(50).minOrNull()
-        val macd = macdHistogram(closes)
-        val adxValue = adxValue(candles)
+        val macd = macdSignal
+        val adxValue = adxSignal
         val bands = bollinger(closes)
         val pivots = confirmedPivots(candles)
         val swing = pivots.zipWithNext().lastOrNull { it.first.second != it.second.second }
