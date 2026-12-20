@@ -35,7 +35,12 @@ data class MarketSnapshot(
     val warnings: List<String>
 )
 
+private data class LockedLevel(val candleTime: Long, val price: Double)
+private data class LockedLevels(var support: LockedLevel? = null, var resistance: LockedLevel? = null)
+
 object MarketEngine {
+    private val lockedLevels = mutableMapOf<String, LockedLevels>()
+
     val intervals = listOf("1m", "5m", "15m", "30m", "1h", "4h", "1d")
 
     fun load(interval: String): MarketSnapshot {
@@ -152,12 +157,14 @@ object MarketEngine {
             score < -0.18 -> "هابط"
             else -> "عرضي / مختلط"
         }
-        val recentHigh = highs.takeLast(50).maxOrNull()
-        val recentLow = lows.takeLast(50).minOrNull()
         val macd = macdSignal
         val adxValue = adxSignal
         val bands = bollinger(closes)
+        // Structural levels are sourced only from closed candles and confirmed 3-left/3-right pivots.
         val pivots = confirmedPivots(candles)
+        val levels = lockConfirmedLevels(tf, candles, pivots, last)
+        val recentLow = levels.first
+        val recentHigh = levels.second
         val swing = pivots.zipWithNext().lastOrNull { it.first.second != it.second.second }
         val fibs = if (swing != null) {
             val start = swing.first.third
@@ -333,6 +340,30 @@ object MarketEngine {
             dx.add(if (pdi + mdi == 0.0) 0.0 else kotlin.math.abs(pdi-mdi)/(pdi+mdi)*100)
         }
         return if (dx.size < p) null else dx.takeLast(p).average()
+    }
+
+
+    private fun lockConfirmedLevels(
+        tf: String,
+        candles: List<Candle>,
+        pivots: List<Triple<Int, String, Double>>,
+        lastClose: Double
+    ): Pair<Double?, Double?> {
+        val state = lockedLevels.getOrPut(tf) { LockedLevels() }
+        val supportPivot = pivots.lastOrNull { it.second == "low" && it.third < lastClose }
+        val resistancePivot = pivots.lastOrNull { it.second == "high" && it.third > lastClose }
+
+        if (state.support == null || (supportPivot != null && candles[supportPivot.first].time > state.support!!.candleTime)) {
+            if (supportPivot != null) state.support = LockedLevel(candles[supportPivot.first].time, supportPivot.third)
+        }
+        if (state.resistance == null || (resistancePivot != null && candles[resistancePivot.first].time > state.resistance!!.candleTime)) {
+            if (resistancePivot != null) state.resistance = LockedLevel(candles[resistancePivot.first].time, resistancePivot.third)
+        }
+
+        // A confirmed close through a level invalidates it; a replacement requires a newer confirmed pivot.
+        if (state.support != null && lastClose < state.support!!.price) state.support = null
+        if (state.resistance != null && lastClose > state.resistance!!.price) state.resistance = null
+        return state.support?.price to state.resistance?.price
     }
 
     private fun confirmedPivots(c: List<Candle>): List<Triple<Int, String, Double>> {
