@@ -18,6 +18,17 @@ data class FrameAnalysis(
     val fib236: Double?, val fib382: Double?, val fib500: Double?, val fib618: Double?, val fib786: Double?,
     val breakoutWarning: String? = null, val volumeRatio: Double? = null
 )
+data class PredictiveOutlook(
+    val direction: String,
+    val bullishLean: Int,
+    val bearishLean: Int,
+    val strength: Int,
+    val projectedLow: Double?,
+    val projectedHigh: Double?,
+    val trigger: String,
+    val invalidation: String,
+    val reasons: List<String>
+)
 data class MarketSnapshot(
     val price: Double,
     val source: String,
@@ -28,6 +39,7 @@ data class MarketSnapshot(
     val buyVolumeRatio: Double?,
     val signal: String,
     val confidence: Int,
+    val outlook: PredictiveOutlook,
     val entry: Double?,
     val stop: Double?,
     val target1: Double?,
@@ -101,6 +113,7 @@ object MarketEngine {
         }
         // This is an evidence-strength score, not a statistically calibrated win probability.
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
+        val outlook = buildPredictiveOutlook(selected, selectedFrame, book, flow, price)
         val atr = selectedFrame.atr ?: (price * 0.005)
         val entry = if (signal == "WAIT") null else price
         val stop = when (signal) {
@@ -122,9 +135,67 @@ object MarketEngine {
         return MarketSnapshot(
             price, source,
             SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date()),
-            selected, frames, book, flow, signal, confidence, entry, stop, target1, target2,
+            selected, frames, book, flow, signal, confidence, outlook, entry, stop, target1, target2,
             evidence, warnings.distinct()
         )
+    }
+
+    private fun buildPredictiveOutlook(
+        candles: List<Candle>,
+        frame: FrameAnalysis,
+        book: Double?,
+        flow: Double?,
+        price: Double
+    ): PredictiveOutlook {
+        val closes = candles.takeLast(12).map { it.close }
+        val atr = frame.atr?.takeIf { it > 0.0 } ?: price * 0.003
+        val momentum = if (closes.size >= 6) (closes.last() - closes.first()) / (atr * 2.5) else 0.0
+        val emaBias = when {
+            frame.ema20 != null && frame.ema50 != null && frame.ema20 > frame.ema50 -> 0.22
+            frame.ema20 != null && frame.ema50 != null && frame.ema20 < frame.ema50 -> -0.22
+            else -> 0.0
+        }
+        val rsi = frame.rsi ?: 50.0
+        val rsiBias = when {
+            rsi in 54.0..68.0 -> 0.12
+            rsi in 32.0..46.0 -> -0.12
+            else -> 0.0
+        }
+        val volumeBias = ((frame.volumeRatio ?: 1.0) - 1.0).coerceIn(-0.5, 0.8) *
+            if (momentum >= 0.0) 0.16 else -0.16
+        val orderBookBias = (book ?: 0.0).coerceIn(-1.0, 1.0) * 0.16
+        val tradeFlowBias = (((flow ?: 0.5) - 0.5) * 2.0).coerceIn(-1.0, 1.0) * 0.12
+        val raw = (momentum.coerceIn(-1.0, 1.0) * 0.32 + emaBias + rsiBias +
+            volumeBias + orderBookBias + tradeFlowBias).coerceIn(-1.0, 1.0)
+        val direction = when {
+            raw >= 0.16 -> "ميل صاعد مبكر"
+            raw <= -0.16 -> "ميل هابط مبكر"
+            else -> "ترقّب — لا يوجد اتجاه استباقي واضح"
+        }
+        val lean = (50 + kotlin.math.abs(raw) * 25).toInt().coerceIn(50, 75)
+        val bullish = if (raw >= 0.0) lean else 100 - lean
+        val bearish = 100 - bullish
+        val strength = (kotlin.math.abs(raw) * 100).toInt().coerceIn(0, 100)
+        val projectedLow = if (raw > 0.0) price else price - atr * 1.2
+        val projectedHigh = if (raw > 0.0) price + atr * 1.2 else price
+        val momentumLabel = if (momentum > 0.08) "إيجابي" else if (momentum < -0.08) "سلبي" else "ضعيف"
+        val emaLabel = if (emaBias > 0) "يدعم الصعود" else if (emaBias < 0) "يدعم الهبوط" else "محايد"
+        val reasons = mutableListOf<String>()
+        reasons.add("زخم آخر 12 شمعة: " + momentumLabel)
+        reasons.add("ترتيب المتوسطات: " + emaLabel)
+        if (book != null) reasons.add("دفتر الأوامر: " + (if (book > 0.08) "يميل للشراء" else if (book < -0.08) "يميل للبيع" else "متوازن"))
+        if (flow != null) reasons.add("تدفق الصفقات: " + (if (flow > 0.55) "شراء أقوى" else if (flow < 0.45) "بيع أقوى" else "متوازن"))
+        val trigger = when {
+            raw >= 0.16 -> "مراقبة اختراق قمة قريبة بإغلاق شمعة وحجم داعم"
+            raw <= -0.16 -> "مراقبة كسر قاع قريب بإغلاق شمعة وحجم داعم"
+            else -> "انتظار خروج السعر من النطاق وتوافق الزخم"
+        }
+        val invalidation = when {
+            raw >= 0.16 -> "يبطل الميل الصاعد إذا كُسر آخر قاع مؤكد"
+            raw <= -0.16 -> "يبطل الميل الهابط إذا اختُرقت آخر قمة مؤكدة"
+            else -> "لا يوجد سيناريو صالح حالياً"
+        }
+        return PredictiveOutlook(direction, bullish, bearish, strength, projectedLow, projectedHigh, trigger, invalidation, reasons)
     }
 
     private fun analyzeFrame(tf: String, candles: List<Candle>): FrameAnalysis {
