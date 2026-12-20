@@ -202,7 +202,58 @@ private fun BitcoinDashboard() {
 }
 
 @Composable
-private data class PatternMark(val name: String, val firstIndex: Int, val firstPrice: Double, val secondIndex: Int, val secondPrice: Double, val bullish: Boolean)\n\nprivate fun detectChartPatterns(input: List<Candle>): List<PatternMark> {\n    val c = input.takeLast(100)\n    if (c.size < 18) return emptyList()\n    val pivots = mutableListOf<Triple<Int, String, Double>>()\n    for (i in 2 until c.size - 2) {\n        if ((i - 2 until i + 3).all { it == i || c[i].high > c[it].high }) pivots.add(Triple(i, "high", c[i].high))\n        if ((i - 2 until i + 3).all { it == i || c[i].low < c[it].low }) pivots.add(Triple(i, "low", c[i].low))\n    }\n    val marks = mutableListOf<PatternMark>()\n    val highs = pivots.filter { it.second == "high" }.takeLast(3)\n    val lows = pivots.filter { it.second == "low" }.takeLast(3)\n    if (highs.size >= 2) {\n        val a = highs[highs.lastIndex - 1]; val b = highs.last()\n        val tolerance = ((a.third + b.third) / 2.0) * 0.008\n        if (b.first - a.first >= 6 && kotlin.math.abs(a.third - b.third) <= tolerance) {\n            marks.add(PatternMark("قمتان مزدوجتان", a.first, a.third, b.first, b.third, false))\n        }\n    }\n    if (lows.size >= 2) {\n        val a = lows[lows.lastIndex - 1]; val b = lows.last()\n        val tolerance = ((a.third + b.third) / 2.0) * 0.008\n        if (b.first - a.first >= 6 && kotlin.math.abs(a.third - b.third) <= tolerance) {\n            marks.add(PatternMark("قاعان مزدوجان", a.first, a.third, b.first, b.third, true))\n        }\n    }\n    if (highs.size == 3) {\n        val (a,b,d) = highs\n        val shoulderTolerance = ((a.third + d.third) / 2.0) * 0.012\n        if (b.third > a.third && b.third > d.third && kotlin.math.abs(a.third-d.third) <= shoulderTolerance && d.first-a.first >= 8) {\n            marks.add(PatternMark("رأس وكتفان", a.first, a.third, d.first, d.third, false))\n        }\n    }\n    if (lows.size == 3) {\n        val (a,b,d) = lows\n        val shoulderTolerance = ((a.third + d.third) / 2.0) * 0.012\n        if (b.third < a.third && b.third < d.third && kotlin.math.abs(a.third-d.third) <= shoulderTolerance && d.first-a.first >= 8) {\n            marks.add(PatternMark("رأس وكتفان مقلوب", a.first, a.third, d.first, d.third, true))\n        }\n    }\n    if (highs.size >= 2 && lows.size >= 2) {\n        val h1=highs[highs.lastIndex-1]; val h2=highs.last()\n        val l1=lows[lows.lastIndex-1]; val l2=lows.last()\n        if (h2.first>h1.first && l2.first>l1.first && h2.third<h1.third && l2.third>l1.third && h2.first-l1.first>=6) {\n            marks.add(PatternMark("مثلث متقلص", h1.first, h1.third, h2.first, h2.third, c.last().close >= c.first().close))\n        }\n    }\n    return marks.distinctBy { it.name }.take(3)\n}\n\nprivate fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: MarketSnapshot, livePrice: Double) {
+private data class PatternMark(val name: String, val firstIndex: Int, val firstPrice: Double, val secondIndex: Int, val secondPrice: Double, val bullish: Boolean)
+
+private fun detectChartPatterns(input: List<Candle>): List<PatternMark> {
+    val c = input.takeLast(100)
+    if (c.size < 18) return emptyList()
+    val pivots = mutableListOf<Triple<Int, String, Double>>()
+    for (i in 2 until c.size - 2) {
+        if ((i - 2 until i + 3).all { it == i || c[i].high > c[it].high }) pivots.add(Triple(i, "high", c[i].high))
+        if ((i - 2 until i + 3).all { it == i || c[i].low < c[it].low }) pivots.add(Triple(i, "low", c[i].low))
+    }
+    val marks = mutableListOf<PatternMark>()
+    val highs = pivots.filter { it.second == "high" }.takeLast(3)
+    val lows = pivots.filter { it.second == "low" }.takeLast(3)
+    if (highs.size >= 2) {
+        val a = highs[highs.lastIndex - 1]; val b = highs.last()
+        val tolerance = ((a.third + b.third) / 2.0) * 0.008
+        if (b.first - a.first >= 6 && kotlin.math.abs(a.third - b.third) <= tolerance) {
+            marks.add(PatternMark("قمتان مزدوجتان", a.first, a.third, b.first, b.third, false))
+        }
+    }
+    if (lows.size >= 2) {
+        val a = lows[lows.lastIndex - 1]; val b = lows.last()
+        val tolerance = ((a.third + b.third) / 2.0) * 0.008
+        if (b.first - a.first >= 6 && kotlin.math.abs(a.third - b.third) <= tolerance) {
+            marks.add(PatternMark("قاعان مزدوجان", a.first, a.third, b.first, b.third, true))
+        }
+    }
+    if (highs.size == 3) {
+        val (a,b,d) = highs
+        val shoulderTolerance = ((a.third + d.third) / 2.0) * 0.012
+        if (b.third > a.third && b.third > d.third && kotlin.math.abs(a.third-d.third) <= shoulderTolerance && d.first-a.first >= 8) {
+            marks.add(PatternMark("رأس وكتفان", a.first, a.third, d.first, d.third, false))
+        }
+    }
+    if (lows.size == 3) {
+        val (a,b,d) = lows
+        val shoulderTolerance = ((a.third + d.third) / 2.0) * 0.012
+        if (b.third < a.third && b.third < d.third && kotlin.math.abs(a.third-d.third) <= shoulderTolerance && d.first-a.first >= 8) {
+            marks.add(PatternMark("رأس وكتفان مقلوب", a.first, a.third, d.first, d.third, true))
+        }
+    }
+    if (highs.size >= 2 && lows.size >= 2) {
+        val h1=highs[highs.lastIndex-1]; val h2=highs.last()
+        val l1=lows[lows.lastIndex-1]; val l2=lows.last()
+        if (h2.first>h1.first && l2.first>l1.first && h2.third<h1.third && l2.third>l1.third && h2.first-l1.first>=6) {
+            marks.add(PatternMark("مثلث متقلص", h1.first, h1.third, h2.first, h2.third, c.last().close >= c.first().close))
+        }
+    }
+    return marks.distinctBy { it.name }.take(3)
+}
+
+private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: MarketSnapshot, livePrice: Double) {
     val liveCandles = candles.toMutableList().also { list ->
         if (list.isNotEmpty() && livePrice.isFinite() && livePrice > 0.0) {
             val last = list.last()
@@ -325,7 +376,21 @@ private data class PatternMark(val name: String, val firstIndex: Int, val firstP
             drawTradeLevel(snapshot.target1, Green, 1.5f)
             drawTradeLevel(snapshot.target2, Green.copy(alpha = 0.65f), 1.2f)
 
-            // Live pattern overlays: each detected formation is drawn directly over its candle pivots.\n            detectedPatterns.forEach { pattern ->\n                val color = if (pattern.bullish) Green else Red\n                val x1 = (pattern.firstIndex + 0.5f) * dx\n                val x2 = (pattern.secondIndex + 0.5f) * dx\n                val y1 = y(pattern.firstPrice)\n                val y2 = y(pattern.secondPrice)\n                if (pattern.firstPrice in min..max && pattern.secondPrice in min..max) {\n                    drawLine(color, Offset(x1, y1), Offset(x2, y2), 2.5f, cap = StrokeCap.Round)\n                    drawCircle(color, 4.5f, Offset(x1, y1))\n                    drawCircle(color, 4.5f, Offset(x2, y2))\n                }\n            }\n\n            // Volume histogram in the lower strip.
+            // Live pattern overlays: each detected formation is drawn directly over its candle pivots.
+            detectedPatterns.forEach { pattern ->
+                val color = if (pattern.bullish) Green else Red
+                val x1 = (pattern.firstIndex + 0.5f) * dx
+                val x2 = (pattern.secondIndex + 0.5f) * dx
+                val y1 = y(pattern.firstPrice)
+                val y2 = y(pattern.secondPrice)
+                if (pattern.firstPrice in min..max && pattern.secondPrice in min..max) {
+                    drawLine(color, Offset(x1, y1), Offset(x2, y2), 2.5f, cap = StrokeCap.Round)
+                    drawCircle(color, 4.5f, Offset(x1, y1))
+                    drawCircle(color, 4.5f, Offset(x2, y2))
+                }
+            }
+
+            // Volume histogram in the lower strip.
             val maxVolume = values.maxOf { it.volume }.takeIf { it > 0 } ?: 1.0
             val maxBarHeight = size.height - volumeTop - 3f
             values.forEachIndexed { index, candle ->
@@ -335,6 +400,11 @@ private data class PatternMark(val name: String, val firstIndex: Int, val firstP
                 drawRect(color.copy(alpha = 0.48f), Offset(x - bodyWidth / 2f, size.height - barHeight), androidx.compose.ui.geometry.Size(bodyWidth, barHeight))
             }
             drawLine(Color(0xFF52627A), Offset(0f, volumeTop), Offset(size.width, volumeTop), 1f)
+        }
+        if (detectedPatterns.isNotEmpty()) {
+            Text("النماذج المكتشفة على الشارت: " + detectedPatterns.joinToString(" • ") { it.name }, color = Color(0xFFFFC66D), fontSize = 10.sp, fontWeight = FontWeight.Bold)
+        } else {
+            Text("جارٍ مراقبة تشكل النماذج الفنية على الشموع الحية...", color = Muted, fontSize = 10.sp)
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("● شموع صاعدة", color = Green, fontSize = 9.sp)
