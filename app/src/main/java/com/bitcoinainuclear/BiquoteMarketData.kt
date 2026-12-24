@@ -49,6 +49,34 @@ object BiquoteMarketData {
         return ProviderQuote(providerSymbol, bid, ask, mid, timestamp, source)
     }
 
+    /** Chart-only series includes the current forming bar; never pass it to analysis. */
+    fun fetchChartCandles(instrument: MarketInstrument, interval: String): List<Candle> {
+        require(instrument.candidateProvider == "biquote")
+        require(interval in supportedIntervals)
+        val providerSymbol = requireNotNull(instrument.candidateSymbol)
+        val json = getJson("$BASE_URL/$providerSymbol/ohlc?interval=$interval&limit=250")
+        require(json.optString("symbol").equals(providerSymbol, ignoreCase = true)) {
+            "Provider returned a different candle instrument"
+        }
+        val bars = json.getJSONArray("bars")
+        val result = ArrayList<Candle>(bars.length())
+        for (i in 0 until bars.length()) {
+            val bar = bars.getJSONObject(i)
+            val time = Instant.parse(bar.getString("openTime")).toEpochMilli()
+            val open = bar.getDouble("open")
+            val high = bar.getDouble("high")
+            val low = bar.getDouble("low")
+            val close = bar.getDouble("close")
+            val volume = maxOf(bar.optDouble("tickVolume", 0.0), bar.optDouble("volume", 0.0))
+            require(listOf(open, high, low, close, volume).all { it.isFinite() })
+            require(open > 0.0 && close > 0.0 && low > 0.0 && high >= maxOf(open, close, low))
+            result.add(Candle(time, open, high, low, close, volume))
+        }
+        val chronological = result.distinctBy { it.time }.sortedBy { it.time }
+        require(chronological.size >= 2) { "لا توجد شموع كافية لرسم ${instrument.displayName}" }
+        return chronological
+    }
+
     fun fetchClosedCandles(instrument: MarketInstrument, interval: String): List<Candle> {
         require(instrument.candidateProvider == "biquote")
         require(interval in supportedIntervals) { "Unsupported timeframe: $interval" }
