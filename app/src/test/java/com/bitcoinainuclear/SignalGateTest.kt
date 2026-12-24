@@ -37,6 +37,15 @@ class SignalGateTest {
     }
 
     @Test
+    fun weakSelectedTimeframeCannotTriggerSignal() {
+        val states = frames(mapOf(
+            "1m" to 0.35, "5m" to 0.40, "15m" to 0.10,
+            "30m" to 0.0, "1h" to 0.0, "4h" to 0.45, "1d" to 0.40
+        ))
+        assertEquals("WAIT", evaluateSignalGate(states, required, "15m", 0.10, 22.0, 0.62))
+    }
+
+    @Test
     fun fourDirectionalFramesAreNotEnough() {
         val states = frames(mapOf(
             "1m" to 0.35, "5m" to 0.0, "15m" to 0.50,
