@@ -59,9 +59,6 @@ object MarketEngine {
 
     fun load(interval: String): MarketSnapshot {
         val warnings = mutableListOf<String>()
-        val priceResult = fetchPrice()
-        val price = priceResult.first
-        val source = priceResult.second
         val selected = fetchCandles(interval)
         if (selected.size < 60) throw IllegalStateException("بيانات الشموع غير كافية")
         val frames = mutableListOf<FrameAnalysis>()
@@ -74,6 +71,10 @@ object MarketEngine {
                 warnings.add("تعذر تحميل إطار $tf")
             }
         }
+        // Fetch the reference price after candle loading so it is fresh when the signal is built.
+        val priceResult = fetchPrice()
+        val price = priceResult.first
+        val source = priceResult.second
         val book = try { fetchBookImbalance() } catch (_: Exception) { null }
         val flow = try { fetchBuyVolumeRatio() } catch (_: Exception) { null }
         if (book == null) warnings.add("بيانات دفتر الأوامر غير متاحة")
@@ -147,7 +148,6 @@ object MarketEngine {
     fun loadExternal(instrument: MarketInstrument, interval: String): MarketSnapshot {
         require(instrument.isLiveEnabled && instrument.candidateProvider == "biquote")
         require(interval in intervals)
-        val quote = BiquoteMarketData.fetchQuote(instrument)
         val warnings = mutableListOf<String>(
             "دفتر الأوامر وتدفق الصفقات غير متاحين لهذا المصدر؛ لم يتم تقديرهما"
         )
@@ -166,6 +166,8 @@ object MarketEngine {
             ?: throw IllegalStateException("لا توجد 60 شمعة مغلقة صالحة لإطار $interval")
         val selectedFrame = frames.firstOrNull { it.interval == interval }
             ?: throw IllegalStateException("تعذر تحليل إطار $interval")
+        // Fetch the quote only after all seven candle requests to keep entry and stop references fresh.
+        val quote = BiquoteMarketData.fetchQuote(instrument)
         val scores = frames.map { it.score }.filter { it != 0.0 }
         val aligned = if (scores.isEmpty()) 0.0 else scores.average()
         val score = selectedFrame.score * 0.65 + aligned * 0.35
