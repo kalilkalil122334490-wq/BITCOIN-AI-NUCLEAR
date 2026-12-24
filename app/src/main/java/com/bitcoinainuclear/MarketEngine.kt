@@ -53,6 +53,7 @@ private data class LockedLevels(var support: LockedLevel? = null, var resistance
 
 object MarketEngine {
     private val lockedLevels = mutableMapOf<String, LockedLevels>()
+    private val lockedLevelsMonitor = Any()
 
     val intervals = listOf("1m", "5m", "15m", "30m", "1h", "4h", "1d")
 
@@ -475,7 +476,7 @@ object MarketEngine {
         candles: List<Candle>,
         pivots: List<Triple<Int, String, Double>>,
         lastClose: Double
-    ): Pair<Double?, Double?> {
+    ): Pair<Double?, Double?> = synchronized(lockedLevelsMonitor) {
         val state = lockedLevels.getOrPut(tf) { LockedLevels() }
         val supportPivot = pivots.lastOrNull { it.second == "low" && it.third < lastClose }
         val resistancePivot = pivots.lastOrNull { it.second == "high" && it.third > lastClose }
@@ -490,7 +491,7 @@ object MarketEngine {
         // A confirmed close through a level invalidates it; a replacement requires a newer confirmed pivot.
         if (state.support != null && lastClose < state.support!!.price) state.support = null
         if (state.resistance != null && lastClose > state.resistance!!.price) state.resistance = null
-        return state.support?.price to state.resistance?.price
+        state.support?.price to state.resistance?.price
     }
 
     private fun confirmedPivots(c: List<Candle>): List<Triple<Int, String, Double>> {
