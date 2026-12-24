@@ -82,6 +82,9 @@ object BiquoteMarketData {
         require(interval in supportedIntervals) { "Unsupported timeframe: $interval" }
         val providerSymbol = requireNotNull(instrument.candidateSymbol)
         val json = getJson("$BASE_URL/$providerSymbol/ohlc?interval=$interval&limit=250")
+        require(json.optString("symbol").equals(providerSymbol, ignoreCase = true)) {
+            "Provider returned a different analysis instrument"
+        }
         val bars = json.getJSONArray("bars")
         val result = ArrayList<Candle>(bars.length())
         for (i in 0 until bars.length()) {
