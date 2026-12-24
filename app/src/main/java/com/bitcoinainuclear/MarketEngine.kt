@@ -7,6 +7,7 @@ import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.TimeZone
 
 data class Candle(val time: Long, val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double)
 data class FrameAnalysis(
@@ -122,7 +123,7 @@ object MarketEngine {
         if (signal == "WAIT") evidence.add("الأدلة غير كافية أو متعارضة؛ لا توجد صفقة")
         return MarketSnapshot(
             price, source,
-            SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date()),
+            turkeyTimestamp(),
             selected, frames, book, flow, signal, confidence, outlook, entry, stop, target1, target2,
             evidence, warnings.distinct()
         )
@@ -195,7 +196,7 @@ object MarketEngine {
         if (signal == "WAIT") reasons.add("الأدلة غير كافية أو متعارضة؛ لا توجد صفقة")
         return MarketSnapshot(
             quote.mid, quote.source,
-            SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(quote.timestampMillis)),
+            turkeyTimestamp(quote.timestampMillis),
             selected, frames, null, null, signal, confidence, outlook, entry, stop, target1, target2,
             reasons, warnings.distinct()
         )
@@ -473,6 +474,11 @@ object MarketEngine {
         if (state.resistance != null && lastClose > state.resistance!!.price) state.resistance = null
         state.support?.price to state.resistance?.price
     }
+
+    private fun turkeyTimestamp(timestampMillis: Long = System.currentTimeMillis()): String =
+        SimpleDateFormat("dd/MM HH:mm:ss", Locale.getDefault()).apply {
+            timeZone = TimeZone.getTimeZone("Europe/Istanbul")
+        }.format(Date(timestampMillis))
 
     private fun confirmedPivots(c: List<Candle>): List<Triple<Int, String, Double>> {
         val out = mutableListOf<Triple<Int, String, Double>>()
