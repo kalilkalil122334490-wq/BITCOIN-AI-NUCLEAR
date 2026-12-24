@@ -160,6 +160,9 @@ private fun BitcoinDashboard() {
                     } else if (snapshot != null) {
                         Text("آخر تحليل: ${snapshot!!.source} • ${snapshot!!.updated} — ليس سعراً حياً", color = Muted, fontSize = 11.sp)
                     }
+                    selectedInstrument.providerNote?.let {
+                        Text(it, color = Color(0xFFFFC66D), fontSize = 10.sp)
+                    }
                     if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan)
                     if (error.isNotEmpty()) Text(error, color = Red, fontSize = 12.sp)
                     Text("السعر والشمعة يتحدثان كل 5 ثوانٍ • التحليل متعدد الأطر كل 5 دقائق", color = Muted, fontSize = 10.sp)
@@ -216,6 +219,7 @@ private fun BitcoinDashboard() {
                     Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text("قرار المحرك", color = Cyan, fontWeight = FontWeight.Bold)
                         Text(data.signal, color = when (data.signal) { "BUY" -> Green; "SELL" -> Red; else -> Color(0xFFFFC66D) }, fontSize = 27.sp, fontWeight = FontWeight.Black)
+                        Text("وقت آخر تحليل (تركيا): ${data.updated}", color = Muted, fontSize = 10.sp)
                         Text("قوة توافق المؤشرات: ${data.confidence}% • ليست احتمال ربح أو نجاح مضموناً", color = Muted, fontSize = 11.sp)
                         data.entry?.let { Text("منطقة الدخول المرجعية: ${fmt(it)}", color = Color.White, fontSize = 13.sp) }
                         data.stop?.let { Text("وقف الإبطال: ${fmt(it)}", color = Red, fontSize = 13.sp) }
