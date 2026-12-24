@@ -329,7 +329,9 @@ private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: M
             list[list.lastIndex] = last.copy(high = maxOf(last.high, freshPrice), low = minOf(last.low, freshPrice), close = freshPrice)
         }
     }
-    val detectedPatterns = detectChartPatterns(liveCandles)
+    val visibleSeries = liveCandles.takeLast(visibleCandles)
+    // Confirm chart patterns on closed candles only; never let the forming bar confirm its own pattern.
+    val detectedPatterns = detectChartPatterns(visibleSeries.dropLast(1))
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("الاتجاه: ${frame?.trend ?: "غير محدد"}", color = when (frame?.trend) { "صاعد" -> Green; "هابط" -> Red; else -> Muted }, fontSize = 11.sp, fontWeight = FontWeight.Bold)
@@ -349,7 +351,7 @@ private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: M
             TextButton(onClick = { visibleCandles = 100 }) { Text("إعادة") }
         }
         Canvas(Modifier.fillMaxWidth().height(270.dp).background(Panel, RoundedCornerShape(8.dp))) {
-            val values = liveCandles.takeLast(visibleCandles)
+            val values = visibleSeries
             if (values.size < 2) return@Canvas
             val rawMin = values.minOf { it.low }
             val rawMax = values.maxOf { it.high }
