@@ -339,8 +339,10 @@ private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: M
         "1d" -> 86_400_000L
         else -> 60_000L
     }
-    val currentBarStart = System.currentTimeMillis() / intervalMillis * intervalMillis
-    val hasCurrentBar = candles.lastOrNull()?.time?.let { it >= currentBarStart } == true
+    val nowMillis = System.currentTimeMillis()
+    val hasCurrentBar = candles.lastOrNull()?.let {
+        it.isOpen && it.time <= nowMillis && nowMillis - it.time < intervalMillis
+    } == true
     val freshPrice = livePrice?.takeIf { hasCurrentBar && it.isFinite() && it > 0.0 }
     val liveCandles = candles.toMutableList().also { list ->
         if (list.isNotEmpty() && freshPrice != null) {
