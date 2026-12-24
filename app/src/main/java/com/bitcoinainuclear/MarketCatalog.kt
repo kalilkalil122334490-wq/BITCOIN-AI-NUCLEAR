@@ -53,7 +53,7 @@ object MarketCatalog {
             displayName = "US Nas 100",
             assetClass = MarketAssetClass.INDEX_CFD,
             quoteCurrency = "USD",
-            priceDecimals = 1,
+            priceDecimals = 2,
             feed = MarketFeed.BIQUOTE_MT5,
             feedSymbol = "USTEC",
             candidateProvider = "biquote",
