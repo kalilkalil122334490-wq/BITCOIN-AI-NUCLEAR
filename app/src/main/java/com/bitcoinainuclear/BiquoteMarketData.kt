@@ -73,7 +73,7 @@ object BiquoteMarketData {
                 open > 0.0 && close > 0.0 && low > 0.0 &&
                     low <= minOf(open, close) && high >= maxOf(open, close)
             ) { "Invalid OHLC candle range" }
-            result.add(Candle(time, open, high, low, close, volume))
+            result.add(Candle(time, open, high, low, close, volume, bar.optBoolean("isOpen", false)))
         }
         val chronological = result.distinctBy { it.time }.sortedBy { it.time }
         require(chronological.size >= 2) { "لا توجد شموع كافية لرسم ${instrument.displayName}" }
