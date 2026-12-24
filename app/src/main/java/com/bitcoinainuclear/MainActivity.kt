@@ -152,8 +152,8 @@ private fun BitcoinDashboard() {
                         Text(feedStatus, color = if (liveQuote != null) Green else Red, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        liveQuote?.let { "$" + String.format(Locale.US, "%,.2f", it.first) }
-                            ?: snapshot?.let { "$" + String.format(Locale.US, "%,.2f", it.price) } ?: "--",
+                        liveQuote?.let { "$" + String.format(Locale.US, "%,.${selectedInstrument.priceDecimals}f", it.first) }
+                            ?: snapshot?.let { "$" + String.format(Locale.US, "%,.${selectedInstrument.priceDecimals}f", it.price) } ?: "--",
                         fontSize = 32.sp, color = Color.White, fontWeight = FontWeight.Bold
                     )
                     if (liveQuote != null) {
