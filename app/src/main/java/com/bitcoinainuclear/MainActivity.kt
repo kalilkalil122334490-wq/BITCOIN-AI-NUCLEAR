@@ -26,6 +26,7 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 import java.text.SimpleDateFormat
 import java.util.Date
+import java.util.TimeZone
 
 private val Navy = Color(0xFF0A1020)
 private val Panel = Color(0xFF151F33)
@@ -73,7 +74,9 @@ private fun BitcoinDashboard() {
                         quote.mid to "${quote.source} • ${quote.symbol}"
                     }
                 }
-                quoteUpdated = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
+                quoteUpdated = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).apply {
+                    timeZone = TimeZone.getTimeZone("Europe/Istanbul")
+                }.format(Date())
             } catch (_: Exception) {
                 // Never label an old cached quote as live after a failed refresh.
                 liveQuote = null
