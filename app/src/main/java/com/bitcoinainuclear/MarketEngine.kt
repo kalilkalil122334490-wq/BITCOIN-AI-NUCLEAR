@@ -102,7 +102,7 @@ object MarketEngine {
         )
         // This is an evidence-strength score, not a statistically calibrated win probability.
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
-        val outlook = buildPredictiveOutlook(selected, selectedFrame, book, flow, price)
+        val outlook = buildPredictiveOutlook(selected, selectedFrame, frames, book, flow, price)
         val atr = selectedFrame.atr ?: (price * 0.005)
         val entry = if (signal == "WAIT") null else price
         val stop = when (signal) {
@@ -164,7 +164,7 @@ object MarketEngine {
             intervals, interval, selectedFrame.score, selectedFrame.adx, score
         )
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
-        val outlook = buildPredictiveOutlook(selected, selectedFrame, null, null, quote.mid)
+        val outlook = buildPredictiveOutlook(selected, selectedFrame, frames, null, null, quote.mid)
         val atr = selectedFrame.atr ?: throw IllegalStateException("ATR غير متاح")
         val stopMultiple = when (instrument.assetClass) {
             MarketAssetClass.INDEX_CFD -> 2.0
@@ -205,10 +205,28 @@ object MarketEngine {
     private fun buildPredictiveOutlook(
         candles: List<Candle>,
         frame: FrameAnalysis,
+        frames: List<FrameAnalysis>,
         book: Double?,
         flow: Double?,
         price: Double
     ): PredictiveOutlook {
+        val frameStates = frames.map { SignalFrameState(it.interval, it.score) }
+        val consensus = evaluateMultiTimeframeConsensus(frameStates, intervals)
+        if (consensus == "WAIT") {
+            val complete = intervals.all { required -> frames.any { it.interval == required } }
+            val direction = if (complete) "ترقّب — الأطر الزمنية غير متوافقة" else "انتظار اكتمال الأطر الزمنية"
+            val reason = if (complete)
+                "الأطر مكتملة لكن لا يوجد توافق كافٍ بين خمسة أطر وH4 وD1"
+            else
+                "البيانات المكتملة: ${frames.size}/${intervals.size} إطاراً؛ لا يصدر سيناريو قبل اكتمالها"
+            return PredictiveOutlook(
+                direction, 50, 50, 0, null, null,
+                "انتظر اكتمال M1 إلى D1 وتوافق خمسة أطر على الأقل",
+                "لا يوجد سيناريو استباقي نشط لإبطاله",
+                listOf(reason)
+            )
+        }
+
         val closes = candles.takeLast(12).map { it.close }
         val atr = frame.atr?.takeIf { it > 0.0 } ?: price * 0.003
         val momentum = if (closes.size >= 6) (closes.last() - closes.first()) / (atr * 2.5) else 0.0
@@ -227,34 +245,40 @@ object MarketEngine {
             if (momentum >= 0.0) 0.16 else -0.16
         val orderBookBias = (book ?: 0.0).coerceIn(-1.0, 1.0) * 0.16
         val tradeFlowBias = (((flow ?: 0.5) - 0.5) * 2.0).coerceIn(-1.0, 1.0) * 0.12
-        val raw = (momentum.coerceIn(-1.0, 1.0) * 0.32 + emaBias + rsiBias +
+        val localRaw = (momentum.coerceIn(-1.0, 1.0) * 0.32 + emaBias + rsiBias +
             volumeBias + orderBookBias + tradeFlowBias).coerceIn(-1.0, 1.0)
+        val raw = when {
+            consensus == "BULLISH" && localRaw >= 0.16 -> localRaw
+            consensus == "BEARISH" && localRaw <= -0.16 -> localRaw
+            else -> 0.0
+        }
         val direction = when {
-            raw >= 0.16 -> "ميل صاعد مبكر"
-            raw <= -0.16 -> "ميل هابط مبكر"
-            else -> "ترقّب — لا يوجد اتجاه استباقي واضح"
+            raw > 0.0 -> "ميل صاعد مبكر — توافق الأطر مؤكد"
+            raw < 0.0 -> "ميل هابط مبكر — توافق الأطر مؤكد"
+            else -> "ترقّب — توافق الأطر ينتظر تأكيد الزخم المحلي"
         }
         val lean = (50 + kotlin.math.abs(raw) * 25).toInt().coerceIn(50, 75)
         val bullish = if (raw >= 0.0) lean else 100 - lean
         val bearish = 100 - bullish
         val strength = (kotlin.math.abs(raw) * 100).toInt().coerceIn(0, 100)
-        val projectedLow = if (raw > 0.0) price else price - atr * 1.2
-        val projectedHigh = if (raw > 0.0) price + atr * 1.2 else price
+        val projectedLow = when { raw > 0.0 -> price; raw < 0.0 -> price - atr * 1.2; else -> null }
+        val projectedHigh = when { raw > 0.0 -> price + atr * 1.2; raw < 0.0 -> price; else -> null }
         val momentumLabel = if (momentum > 0.08) "إيجابي" else if (momentum < -0.08) "سلبي" else "ضعيف"
         val emaLabel = if (emaBias > 0) "يدعم الصعود" else if (emaBias < 0) "يدعم الهبوط" else "محايد"
         val reasons = mutableListOf<String>()
+        reasons.add("توافق الأطر: ${frames.size}/${intervals.size} • ${if (consensus == "BULLISH") "صاعد" else "هابط"}")
         reasons.add("زخم آخر 12 شمعة: " + momentumLabel)
         reasons.add("ترتيب المتوسطات: " + emaLabel)
         if (book != null) reasons.add("دفتر الأوامر: " + (if (book > 0.08) "يميل للشراء" else if (book < -0.08) "يميل للبيع" else "متوازن"))
         if (flow != null) reasons.add("تدفق الصفقات: " + (if (flow > 0.55) "شراء أقوى" else if (flow < 0.45) "بيع أقوى" else "متوازن"))
         val trigger = when {
-            raw >= 0.16 -> "مراقبة اختراق قمة قريبة بإغلاق شمعة وحجم داعم"
-            raw <= -0.16 -> "مراقبة كسر قاع قريب بإغلاق شمعة وحجم داعم"
-            else -> "انتظار خروج السعر من النطاق وتوافق الزخم"
+            raw > 0.0 -> "مراقبة اختراق قمة قريبة بإغلاق شمعة وحجم داعم"
+            raw < 0.0 -> "مراقبة كسر قاع قريب بإغلاق شمعة وحجم داعم"
+            else -> "انتظار تأكيد الزخم المحلي مع استمرار توافق الأطر"
         }
         val invalidation = when {
-            raw >= 0.16 -> "يبطل الميل الصاعد إذا كُسر آخر قاع مؤكد"
-            raw <= -0.16 -> "يبطل الميل الهابط إذا اختُرقت آخر قمة مؤكدة"
+            raw > 0.0 -> "يبطل الميل الصاعد إذا كُسر آخر قاع مؤكد"
+            raw < 0.0 -> "يبطل الميل الهابط إذا اختُرقت آخر قمة مؤكدة"
             else -> "لا يوجد سيناريو صالح حالياً"
         }
         return PredictiveOutlook(direction, bullish, bearish, strength, projectedLow, projectedHigh, trigger, invalidation, reasons)
