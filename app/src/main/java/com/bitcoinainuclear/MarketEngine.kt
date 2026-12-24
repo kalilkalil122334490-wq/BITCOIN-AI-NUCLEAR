@@ -71,14 +71,14 @@ object MarketEngine {
                 warnings.add("تعذر تحميل إطار $tf")
             }
         }
-        // Fetch the reference price after candle loading so it is fresh when the signal is built.
-        val priceResult = fetchPrice()
-        val price = priceResult.first
-        val source = priceResult.second
         val book = try { fetchBookImbalance() } catch (_: Exception) { null }
         val flow = try { fetchBuyVolumeRatio() } catch (_: Exception) { null }
         if (book == null) warnings.add("بيانات دفتر الأوامر غير متاحة")
         if (flow == null) warnings.add("بيانات تدفق الصفقات غير متاحة")
+        // Fetch the reference price last so it remains fresh when the signal is built.
+        val priceResult = fetchPrice()
+        val price = priceResult.first
+        val source = priceResult.second
         val selectedFrame = frames.firstOrNull { it.interval == interval } ?: analyzeFrame(interval, selected, "BTCUSDT")
         val multi = frames.map { it.score }.filter { it != 0.0 }
         val aligned = if (multi.isEmpty()) 0.0 else multi.average()
