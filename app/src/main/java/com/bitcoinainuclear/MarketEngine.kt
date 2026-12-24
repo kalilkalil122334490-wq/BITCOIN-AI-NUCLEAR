@@ -9,7 +9,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.TimeZone
 
-data class Candle(val time: Long, val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double)
+data class Candle(val time: Long, val open: Double, val high: Double, val low: Double, val close: Double, val volume: Double, val isOpen: Boolean = false)
 data class FrameAnalysis(
     val interval: String, val trend: String, val rsi: Double?,
     val ema20: Double?, val ema50: Double?, val ema200: Double?,
@@ -352,8 +352,11 @@ object MarketEngine {
         val arr = getArray("https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=$interval&limit=250")
         return (0 until arr.length()).map { i ->
             val row = arr.getJSONArray(i)
-            Candle(row.getLong(0), row.getString(1).toDouble(), row.getString(2).toDouble(),
-                row.getString(3).toDouble(), row.getString(4).toDouble(), row.getString(5).toDouble())
+            Candle(
+                row.getLong(0), row.getString(1).toDouble(), row.getString(2).toDouble(),
+                row.getString(3).toDouble(), row.getString(4).toDouble(), row.getString(5).toDouble(),
+                row.getLong(6) > System.currentTimeMillis()
+            )
         }
     }
 
