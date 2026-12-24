@@ -67,7 +67,7 @@ object MarketEngine {
         for (tf in intervals) {
             try {
                 val data = if (tf == interval) selected else fetchCandles(tf)
-                if (data.size >= 60) frames.add(analyzeFrame(tf, data))
+                if (data.size >= 60) frames.add(analyzeFrame(tf, data, "BTCUSDT"))
                 else warnings.add("بيانات $tf غير كافية")
             } catch (_: Exception) {
                 warnings.add("تعذر تحميل إطار $tf")
@@ -77,7 +77,7 @@ object MarketEngine {
         val flow = try { fetchBuyVolumeRatio() } catch (_: Exception) { null }
         if (book == null) warnings.add("بيانات دفتر الأوامر غير متاحة")
         if (flow == null) warnings.add("بيانات تدفق الصفقات غير متاحة")
-        val selectedFrame = frames.firstOrNull { it.interval == interval } ?: analyzeFrame(interval, selected)
+        val selectedFrame = frames.firstOrNull { it.interval == interval } ?: analyzeFrame(interval, selected, "BTCUSDT")
         val multi = frames.map { it.score }.filter { it != 0.0 }
         val aligned = if (multi.isEmpty()) 0.0 else multi.average()
         val evidence = mutableListOf<String>()
@@ -140,6 +140,88 @@ object MarketEngine {
         )
     }
 
+    /**
+     * Analyze a non-Binance CFD using only its own provider quote and candles.
+     * Order-book and aggressor-flow fields remain unavailable for this feed.
+     */
+    fun loadExternal(instrument: MarketInstrument, interval: String): MarketSnapshot {
+        require(instrument.isLiveEnabled && instrument.candidateProvider == "biquote")
+        require(interval in intervals)
+        val quote = BiquoteMarketData.fetchQuote(instrument)
+        val warnings = mutableListOf<String>(
+            "دفتر الأوامر وتدفق الصفقات غير متاحين لهذا المصدر؛ لم يتم تقديرهما"
+        )
+        val frameData = linkedMapOf<String, List<Candle>>()
+        val frames = mutableListOf<FrameAnalysis>()
+        for (tf in intervals) {
+            try {
+                val candles = BiquoteMarketData.fetchClosedCandles(instrument, tf)
+                frameData[tf] = candles
+                frames.add(analyzeFrame(tf, candles, instrument.symbol))
+            } catch (e: Exception) {
+                warnings.add("تعذر تحميل إطار $tf: ${e.message ?: "بيانات غير متاحة"}")
+            }
+        }
+        val selected = frameData[interval]
+            ?: throw IllegalStateException("لا توجد 60 شمعة مغلقة صالحة لإطار $interval")
+        val selectedFrame = frames.firstOrNull { it.interval == interval }
+            ?: throw IllegalStateException("تعذر تحليل إطار $interval")
+        val scores = frames.map { it.score }.filter { it != 0.0 }
+        val aligned = if (scores.isEmpty()) 0.0 else scores.average()
+        val score = selectedFrame.score * 0.65 + aligned * 0.35
+        val directional = frames.filter { kotlin.math.abs(it.score) >= 0.18 }
+        val bullish = directional.count { it.score > 0.0 }
+        val bearish = directional.count { it.score < 0.0 }
+        val higher = frames.filter { it.interval == "4h" || it.interval == "1d" }
+            .filter { kotlin.math.abs(it.score) >= 0.18 }
+        val higherBuy = higher.any { it.score > 0.0 } && higher.none { it.score < 0.0 }
+        val higherSell = higher.any { it.score < 0.0 } && higher.none { it.score > 0.0 }
+        val adxOkay = selectedFrame.adx == null || selectedFrame.adx >= 16.0
+        val signal = when {
+            frames.size < 4 || !adxOkay -> "WAIT"
+            bullish >= 4 && bullish > bearish && selectedFrame.score > 0.0 && higherBuy && score >= 0.48 -> "BUY"
+            bearish >= 4 && bearish > bullish && selectedFrame.score < 0.0 && higherSell && score <= -0.48 -> "SELL"
+            else -> "WAIT"
+        }
+        val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
+        val outlook = buildPredictiveOutlook(selected, selectedFrame, null, null, quote.mid)
+        val atr = selectedFrame.atr ?: throw IllegalStateException("ATR غير متاح")
+        val stopMultiple = when (instrument.assetClass) {
+            MarketAssetClass.INDEX_CFD -> 2.0
+            MarketAssetClass.ENERGY_CFD -> 2.2
+            else -> 1.8
+        }
+        val entry = if (signal == "WAIT") null else quote.mid
+        val stop = when (signal) {
+            "BUY" -> quote.mid - atr * stopMultiple
+            "SELL" -> quote.mid + atr * stopMultiple
+            else -> null
+        }
+        val target1 = when (signal) {
+            "BUY" -> quote.mid + atr * stopMultiple
+            "SELL" -> quote.mid - atr * stopMultiple
+            else -> null
+        }
+        val target2 = when (signal) {
+            "BUY" -> quote.mid + atr * stopMultiple * 1.7
+            "SELL" -> quote.mid - atr * stopMultiple * 1.7
+            else -> null
+        }
+        val reasons = mutableListOf(
+            "مصدر السعر والشموع: ${quote.source}",
+            "اتجاه الإطار المحدد: ${selectedFrame.trend}",
+            "توافق الأطر المتاحة: ${frames.size}/${intervals.size}"
+        )
+        selectedFrame.rsi?.let { reasons.add("RSI: ${"%.1f".format(Locale.US, it)}") }
+        if (signal == "WAIT") reasons.add("الأدلة غير كافية أو متعارضة؛ لا توجد صفقة")
+        return MarketSnapshot(
+            quote.mid, quote.source,
+            SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date(quote.timestampMillis)),
+            selected, frames, null, null, signal, confidence, outlook, entry, stop, target1, target2,
+            reasons, warnings.distinct()
+        )
+    }
+
     private fun buildPredictiveOutlook(
         candles: List<Candle>,
         frame: FrameAnalysis,
@@ -198,7 +280,7 @@ object MarketEngine {
         return PredictiveOutlook(direction, bullish, bearish, strength, projectedLow, projectedHigh, trigger, invalidation, reasons)
     }
 
-    private fun analyzeFrame(tf: String, candles: List<Candle>): FrameAnalysis {
+    private fun analyzeFrame(tf: String, candles: List<Candle>, marketKey: String = "BTCUSDT"): FrameAnalysis {
         val closes = candles.map { it.close }
         val highs = candles.map { it.high }
         val lows = candles.map { it.low }
@@ -234,7 +316,7 @@ object MarketEngine {
         val bands = bollinger(closes)
         // Structural levels are sourced only from closed candles and confirmed 3-left/3-right pivots.
         val pivots = confirmedPivots(candles)
-        val levels = lockConfirmedLevels(tf, candles, pivots, last)
+        val levels = lockConfirmedLevels("$marketKey:$tf", candles, pivots, last)
         val recentLow = levels.first
         val recentHigh = levels.second
         val lastCandle = candles.lastOrNull()
