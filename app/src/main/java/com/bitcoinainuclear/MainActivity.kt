@@ -152,7 +152,7 @@ private fun BitcoinDashboard() {
                         Text(feedStatus, color = if (liveQuote != null) Green else Red, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        liveQuote?.let { "$" + String.format(Locale.US, "%,.${selectedInstrument.priceDecimals}f", it.first) } ?: "--",
+                        liveQuote?.let { "${selectedInstrument.quoteCurrency} " + String.format(Locale.US, "%,.${selectedInstrument.priceDecimals}f", it.first) } ?: "--",
                         fontSize = 32.sp, color = Color.White, fontWeight = FontWeight.Bold
                     )
                     if (liveQuote != null) {
@@ -221,10 +221,10 @@ private fun BitcoinDashboard() {
                         Text(data.signal, color = when (data.signal) { "BUY" -> Green; "SELL" -> Red; else -> Color(0xFFFFC66D) }, fontSize = 27.sp, fontWeight = FontWeight.Black)
                         Text("وقت آخر تحليل (تركيا): ${data.updated}", color = Muted, fontSize = 10.sp)
                         Text("قوة توافق المؤشرات: ${data.confidence}% • ليست احتمال ربح أو نجاح مضموناً", color = Muted, fontSize = 11.sp)
-                        data.entry?.let { Text("منطقة الدخول المرجعية: ${fmt(it)}", color = Color.White, fontSize = 13.sp) }
-                        data.stop?.let { Text("وقف الإبطال: ${fmt(it)}", color = Red, fontSize = 13.sp) }
-                        data.target1?.let { Text("الهدف الأول: ${fmt(it)}", color = Green, fontSize = 13.sp) }
-                        data.target2?.let { Text("الهدف الثاني: ${fmt(it)}", color = Green, fontSize = 13.sp) }
+                        data.entry?.let { Text("منطقة الدخول المرجعية: ${fmt(it)} ${selectedInstrument.quoteCurrency}", color = Color.White, fontSize = 13.sp) }
+                        data.stop?.let { Text("وقف الإبطال: ${fmt(it)} ${selectedInstrument.quoteCurrency}", color = Red, fontSize = 13.sp) }
+                        data.target1?.let { Text("الهدف الأول: ${fmt(it)} ${selectedInstrument.quoteCurrency}", color = Green, fontSize = 13.sp) }
+                        data.target2?.let { Text("الهدف الثاني: ${fmt(it)} ${selectedInstrument.quoteCurrency}", color = Green, fontSize = 13.sp) }
                         data.reasons.forEach { Text("• $it", color = Color.LightGray, fontSize = 12.sp) }
                     }
                 }
