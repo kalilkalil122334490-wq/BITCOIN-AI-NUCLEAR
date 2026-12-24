@@ -34,6 +34,24 @@ class IndicatorTests(unittest.TestCase):
         c=[9,10,11,12,13,14,15,16]
         p,m,a=adx(h,l,c,3)
         self.assertEqual(len(p),len(h)); self.assertEqual(len(m),len(h)); self.assertEqual(len(a),len(h))
+
+    def test_adx_wilder_warmup_and_direction(self):
+        from engine.indicators import adx
+        highs=[float(i+2) for i in range(60)]
+        lows=[float(i) for i in range(60)]
+        closes=[float(i+1) for i in range(60)]
+        plus,minus,value=adx(highs,lows,closes,14)
+        self.assertIsNone(value[26])
+        self.assertAlmostEqual(value[27],100.0)
+        self.assertGreater(plus[27],0.0)
+        self.assertEqual(minus[27],0.0)
+
+    def test_adx_flat_market_is_zero(self):
+        from engine.indicators import adx
+        highs=[101.0]*40; lows=[99.0]*40; closes=[100.0]*40
+        _,_,value=adx(highs,lows,closes,14)
+        self.assertAlmostEqual(value[27],0.0)
+
     def test_donchian_channel(self):
         from engine.indicators import donchian_channels
         lo,mid,hi=donchian_channels([2,4,3],[1,2,0],2)
