@@ -69,7 +69,10 @@ object BiquoteMarketData {
             val close = bar.getDouble("close")
             val volume = maxOf(bar.optDouble("tickVolume", 0.0), bar.optDouble("volume", 0.0))
             require(listOf(open, high, low, close, volume).all { it.isFinite() })
-            require(open > 0.0 && close > 0.0 && low > 0.0 && high >= maxOf(open, close, low))
+            require(
+                open > 0.0 && close > 0.0 && low > 0.0 &&
+                    low <= minOf(open, close) && high >= maxOf(open, close)
+            ) { "Invalid OHLC candle range" }
             result.add(Candle(time, open, high, low, close, volume))
         }
         val chronological = result.distinctBy { it.time }.sortedBy { it.time }
@@ -102,7 +105,10 @@ object BiquoteMarketData {
                 else -> 0.0
             }
             require(listOf(open, high, low, close, volume).all { it.isFinite() })
-            require(open > 0.0 && close > 0.0 && low > 0.0 && high >= maxOf(open, close, low))
+            require(
+                open > 0.0 && close > 0.0 && low > 0.0 &&
+                    low <= minOf(open, close) && high >= maxOf(open, close)
+            ) { "Invalid OHLC candle range" }
             result.add(Candle(time, open, high, low, close, volume))
         }
         val chronological = result.distinctBy { it.time }.sortedBy { it.time }
