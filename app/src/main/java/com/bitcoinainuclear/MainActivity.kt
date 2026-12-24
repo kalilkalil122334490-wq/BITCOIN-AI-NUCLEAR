@@ -169,7 +169,17 @@ private fun BitcoinDashboard() {
             Text("الإطار الزمني", color = Cyan, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MarketEngine.intervals.forEach { tf ->
-                    FilterChip(selected = interval == tf, onClick = { interval = tf }, label = { Text(tf) })
+                    FilterChip(
+                        selected = interval == tf,
+                        onClick = {
+                            if (interval != tf) {
+                                interval = tf
+                                snapshot = null
+                                chartCandles = emptyList()
+                            }
+                        },
+                        label = { Text(tf) }
+                    )
                 }
             }
 
@@ -178,7 +188,7 @@ private fun BitcoinDashboard() {
                 Text("مخطط الشموع اليابانية • ${selectedInstrument.displayName} • $interval", color = Cyan, fontWeight = FontWeight.Bold)
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        PriceChart(chartCandles.ifEmpty { data.candles }, data.frames.firstOrNull { it.interval == interval }, data, liveQuote?.first ?: data.price)
+                        PriceChart(chartCandles.ifEmpty { data.candles }, data.frames.firstOrNull { it.interval == interval }, data, liveQuote?.first)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("الدعم: ${fmt(data.frames.firstOrNull { it.interval == interval }?.support)}", color = Green, fontSize = 11.sp)
                             Text("المقاومة: ${fmt(data.frames.firstOrNull { it.interval == interval }?.resistance)}", color = Red, fontSize = 11.sp)
@@ -310,19 +320,27 @@ private fun detectChartPatterns(input: List<Candle>): List<PatternMark> {
 }
 
 @Composable
-private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: MarketSnapshot, livePrice: Double) {
+private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: MarketSnapshot, livePrice: Double?) {
     var visibleCandles by remember { mutableStateOf(100) }
     val liveCandles = candles.toMutableList().also { list ->
-        if (list.isNotEmpty() && livePrice.isFinite() && livePrice > 0.0) {
+        val freshPrice = livePrice?.takeIf { it.isFinite() && it > 0.0 }
+        if (list.isNotEmpty() && freshPrice != null) {
             val last = list.last()
-            list[list.lastIndex] = last.copy(high = maxOf(last.high, livePrice), low = minOf(last.low, livePrice), close = livePrice)
+            list[list.lastIndex] = last.copy(high = maxOf(last.high, freshPrice), low = minOf(last.low, freshPrice), close = freshPrice)
         }
     }
     val detectedPatterns = detectChartPatterns(liveCandles)
     Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("الاتجاه: ${frame?.trend ?: "غير محدد"}", color = when (frame?.trend) { "صاعد" -> Green; "هابط" -> Red; else -> Muted }, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-            Text("الشمعة الحالية • تحديث حي", color = Muted, fontSize = 10.sp)
+            Text(
+                if (livePrice != null && livePrice.isFinite() && livePrice > 0.0)
+                    "الشمعة الحالية • تحديث حي"
+                else
+                    "آخر شمعة متاحة • السعر الحي غير متاح",
+                color = if (livePrice != null && livePrice.isFinite() && livePrice > 0.0) Green else Muted,
+                fontSize = 10.sp
+            )
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
             Text("شموع ظاهرة: $visibleCandles", color = Muted, fontSize = 10.sp)
