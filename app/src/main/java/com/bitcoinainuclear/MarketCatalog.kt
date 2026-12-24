@@ -1,8 +1,7 @@
 package com.bitcoinainuclear
 
 /**
- * Explicit instrument catalogue. Provider candidates are discovery metadata only;
- * a candidate does not enable quotes or imply that the adapter is connected.
+ * Explicit market catalogue. CFD data is indicative provider data, not broker-executable quotes.
  */
 enum class MarketAssetClass { CRYPTO, INDEX_CFD, ENERGY_CFD }
 enum class MarketFeed { BINANCE_SPOT, BIQUOTE_MT5, NOT_CONNECTED }
@@ -41,12 +40,12 @@ object MarketCatalog {
             displayName = "US Wall St 30",
             assetClass = MarketAssetClass.INDEX_CFD,
             quoteCurrency = "USD",
-            priceDecimals = 1,
+            priceDecimals = 2,
             feed = MarketFeed.BIQUOTE_MT5,
             feedSymbol = "US30",
             candidateProvider = "biquote",
             candidateSymbol = "US30",
-            providerNote = "Symbol listed by provider; adapter and quote validation pending",
+            providerNote = "Independent indicative index feed; not a JustMarkets executable quote",
             session = "Weekday extended"
         ),
         MarketInstrument(
@@ -59,7 +58,7 @@ object MarketCatalog {
             feedSymbol = "USTEC",
             candidateProvider = "biquote",
             candidateSymbol = "USTEC",
-            providerNote = "Provider labels Nasdaq 100 as USTEC; adapter and quote validation pending",
+            providerNote = "Provider labels Nasdaq 100 as USTEC; independent indicative feed",
             session = "Weekday extended"
         ),
         MarketInstrument(
@@ -67,12 +66,12 @@ object MarketCatalog {
             displayName = "WTI Oil Spot",
             assetClass = MarketAssetClass.ENERGY_CFD,
             quoteCurrency = "USD",
-            priceDecimals = 3,
+            priceDecimals = 2,
             feed = MarketFeed.BIQUOTE_MT5,
             feedSymbol = "USOIL",
             candidateProvider = "biquote",
             candidateSymbol = "USOIL",
-            providerNote = "Provider currently lists USOIL as closed; do not treat its last price as live",
+            providerNote = "Independent indicative oil feed; closed or stale quotes are rejected",
             session = "Weekday extended"
         )
     )
