@@ -13,7 +13,7 @@ class TechnicalIndicatorsTest {
 
     @Test
     fun adxReturnsNullBeforeWarmup() {
-        assertEquals(null, calculateWilderAdx(candlesFromCloses((1..20).map { it.toDouble() })))
+        assertTrue(calculateWilderAdx(candlesFromCloses((1..20).map { it.toDouble() })) == null)
     }
 
     @Test
