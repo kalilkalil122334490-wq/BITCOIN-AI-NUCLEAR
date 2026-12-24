@@ -42,9 +42,9 @@ internal fun evaluateSignalGate(
 
     return when {
         evaluateMultiTimeframeConsensus(frames, requiredIntervals) == "BULLISH" &&
-            selectedScore > 0.0 && combinedScore >= 0.48 -> "BUY"
+            selectedScore >= 0.18 && combinedScore >= 0.48 -> "BUY"
         evaluateMultiTimeframeConsensus(frames, requiredIntervals) == "BEARISH" &&
-            selectedScore < 0.0 && combinedScore <= -0.48 -> "SELL"
+            selectedScore <= -0.18 && combinedScore <= -0.48 -> "SELL"
         else -> "WAIT"
     }
 }
