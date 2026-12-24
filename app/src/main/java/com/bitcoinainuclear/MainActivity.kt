@@ -67,7 +67,8 @@ private fun BitcoinDashboard() {
                 liveQuote = withContext(Dispatchers.IO) { MarketEngine.loadLivePrice() }
                 quoteUpdated = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
             } catch (_: Exception) {
-                // Keep the last confirmed quote and let the market-data panel show connection errors.
+                // Never label an old cached quote as live after a failed refresh.
+                liveQuote = null
             }
             delay(5_000)
         }
@@ -119,7 +120,12 @@ private fun BitcoinDashboard() {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text("BTC / USDT", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
-                        Text(if (liveQuote != null || snapshot != null) "● LIVE" else "● OFFLINE", color = if (liveQuote != null || snapshot != null) Green else Red, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                        val feedStatus = when {
+                            liveQuote != null -> "● LIVE — BINANCE"
+                            snapshot != null -> "● CACHED ANALYSIS"
+                            else -> "● OFFLINE"
+                        }
+                        Text(feedStatus, color = if (liveQuote != null) Green else Red, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                     Text(
                         liveQuote?.let { "$" + String.format(Locale.US, "%,.2f", it.first) }
