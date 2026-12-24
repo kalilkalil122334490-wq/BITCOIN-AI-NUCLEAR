@@ -58,7 +58,7 @@ object MarketCatalog {
             feedSymbol = "USTEC",
             candidateProvider = "biquote",
             candidateSymbol = "USTEC",
-            providerNote = "Provider labels Nasdaq 100 as USTEC; independent indicative feed",
+            providerNote = "Independent indicative USTEC index feed; not a JustMarkets executable quote",
             session = "Weekday extended"
         ),
         MarketInstrument(
@@ -71,7 +71,7 @@ object MarketCatalog {
             feedSymbol = "USOIL",
             candidateProvider = "biquote",
             candidateSymbol = "USOIL",
-            providerNote = "Independent indicative oil feed; closed or stale quotes are rejected",
+            providerNote = "Independent indicative USOIL feed; not a JustMarkets executable quote",
             session = "Weekday extended"
         )
     )
