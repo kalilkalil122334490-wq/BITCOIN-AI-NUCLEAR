@@ -5,7 +5,7 @@ package com.bitcoinainuclear
  * a candidate does not enable quotes or imply that the adapter is connected.
  */
 enum class MarketAssetClass { CRYPTO, INDEX_CFD, ENERGY_CFD }
-enum class MarketFeed { BINANCE_SPOT, NOT_CONNECTED }
+enum class MarketFeed { BINANCE_SPOT, BIQUOTE_MT5, NOT_CONNECTED }
 
 data class MarketInstrument(
     val symbol: String,
@@ -42,7 +42,8 @@ object MarketCatalog {
             assetClass = MarketAssetClass.INDEX_CFD,
             quoteCurrency = "USD",
             priceDecimals = 1,
-            feed = MarketFeed.NOT_CONNECTED,
+            feed = MarketFeed.BIQUOTE_MT5,
+            feedSymbol = "US30",
             candidateProvider = "biquote",
             candidateSymbol = "US30",
             providerNote = "Symbol listed by provider; adapter and quote validation pending",
@@ -54,7 +55,8 @@ object MarketCatalog {
             assetClass = MarketAssetClass.INDEX_CFD,
             quoteCurrency = "USD",
             priceDecimals = 1,
-            feed = MarketFeed.NOT_CONNECTED,
+            feed = MarketFeed.BIQUOTE_MT5,
+            feedSymbol = "USTEC",
             candidateProvider = "biquote",
             candidateSymbol = "USTEC",
             providerNote = "Provider labels Nasdaq 100 as USTEC; adapter and quote validation pending",
@@ -66,7 +68,8 @@ object MarketCatalog {
             assetClass = MarketAssetClass.ENERGY_CFD,
             quoteCurrency = "USD",
             priceDecimals = 3,
-            feed = MarketFeed.NOT_CONNECTED,
+            feed = MarketFeed.BIQUOTE_MT5,
+            feedSymbol = "USOIL",
             candidateProvider = "biquote",
             candidateSymbol = "USOIL",
             providerNote = "Provider currently lists USOIL as closed; do not treat its last price as live",
