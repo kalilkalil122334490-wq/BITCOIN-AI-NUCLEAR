@@ -141,24 +141,48 @@ def mfi(highs: Sequence[float], lows: Sequence[float], closes: Sequence[float], 
 
 
 def adx(highs: Sequence[float], lows: Sequence[float], closes: Sequence[float], period: int = 14):
-    """Return +DI, -DI and ADX using Wilder smoothing."""
+    """Return +DI, -DI and Wilder ADX with the standard two-stage warm-up."""
     _same_length(highs,lows,closes)
     if period < 1: raise ValueError("period must be >= 1")
-    plus=[0.0]*len(highs); minus=[0.0]*len(highs)
-    for i in range(1,len(highs)):
+    n=len(highs)
+    plus=[0.0]*n; minus=[0.0]*n; tr=[0.0]*n
+    for i in range(1,n):
         up=highs[i]-highs[i-1]; down=lows[i-1]-lows[i]
         plus[i]=up if up>down and up>0 else 0.0
         minus[i]=down if down>up and down>0 else 0.0
-    tr=wilder_smooth(true_range(highs,lows,closes),period)
-    psm=wilder_smooth(plus,period); msm=wilder_smooth(minus,period)
-    pdi: list[float | None]=[None]*len(highs); mdi: list[float | None]=[None]*len(highs)
-    dx: list[float]=[0.0]*len(highs)
-    for i in range(len(highs)):
-        if tr[i] is not None and tr[i] != 0 and psm[i] is not None and msm[i] is not None:
-            pdi[i]=100.0*psm[i]/tr[i]; mdi[i]=100.0*msm[i]/tr[i]
-            denom=pdi[i]+mdi[i]
-            dx[i]=0.0 if denom==0 else 100.0*abs(pdi[i]-mdi[i])/denom
-    adx_values=wilder_smooth(dx,period)
+        tr[i]=max(highs[i]-lows[i],abs(highs[i]-closes[i-1]),abs(lows[i]-closes[i-1]))
+
+    pdi: list[float | None]=[None]*n
+    mdi: list[float | None]=[None]*n
+    dx: list[float | None]=[None]*n
+    adx_values: list[float | None]=[None]*n
+    if n <= period:
+        return pdi,mdi,adx_values
+
+    smoothed_tr=sum(tr[1:period+1])
+    smoothed_plus=sum(plus[1:period+1])
+    smoothed_minus=sum(minus[1:period+1])
+    for i in range(period,n):
+        if i>period:
+            smoothed_tr=smoothed_tr-smoothed_tr/period+tr[i]
+            smoothed_plus=smoothed_plus-smoothed_plus/period+plus[i]
+            smoothed_minus=smoothed_minus-smoothed_minus/period+minus[i]
+        pdi[i]=0.0 if smoothed_tr==0 else 100.0*smoothed_plus/smoothed_tr
+        mdi[i]=0.0 if smoothed_tr==0 else 100.0*smoothed_minus/smoothed_tr
+        denom=pdi[i]+mdi[i]
+        dx[i]=0.0 if denom==0 else 100.0*abs(pdi[i]-mdi[i])/denom
+
+    first_adx_index=2*period-1
+    if n <= first_adx_index:
+        return pdi,mdi,adx_values
+    seed=[value for value in dx[period:2*period] if value is not None]
+    if len(seed)<period:
+        return pdi,mdi,adx_values
+    adx_values[first_adx_index]=sum(seed)/period
+    for i in range(first_adx_index+1,n):
+        current_dx=dx[i]
+        if current_dx is not None:
+            adx_values[i]=(adx_values[i-1]*(period-1)+current_dx)/period
     return pdi,mdi,adx_values
 
 def donchian_channels(highs: Sequence[float], lows: Sequence[float], period: int = 20):
