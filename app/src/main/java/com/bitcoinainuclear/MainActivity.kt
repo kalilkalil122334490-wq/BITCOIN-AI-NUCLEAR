@@ -191,13 +191,13 @@ private fun BitcoinDashboard() {
                         Text("رادار استباق الحركة", color = Cyan, fontWeight = FontWeight.Bold)
                         Text(data.outlook.direction, color = if (data.outlook.bullishLean > data.outlook.bearishLean) Green else if (data.outlook.bearishLean > data.outlook.bullishLean) Red else Color(0xFFFFC66D), fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                            Text("ميل صعود: \${data.outlook.bullishLean}%", color = Green, fontSize = 12.sp)
-                            Text("ميل هبوط: \${data.outlook.bearishLean}%", color = Red, fontSize = 12.sp)
+                            Text("ميل صعود: ${data.outlook.bullishLean}%", color = Green, fontSize = 12.sp)
+                            Text("ميل هبوط: ${data.outlook.bearishLean}%", color = Red, fontSize = 12.sp)
                         }
-                        Text("قوة الأدلة الاستباقية: \${data.outlook.strength}% • تقدير تحليلي غير معاير إحصائياً", color = Muted, fontSize = 10.sp)
-                        Text("نطاق المراقبة المحتمل: \${fmt(data.outlook.projectedLow)} – \${fmt(data.outlook.projectedHigh)}", color = Color.White, fontSize = 12.sp)
-                        Text("شرط التأكيد: \${data.outlook.trigger}", color = Color(0xFFFFC66D), fontSize = 11.sp)
-                        Text("إبطال السيناريو: \${data.outlook.invalidation}", color = Muted, fontSize = 11.sp)
+                        Text("قوة الأدلة الاستباقية: ${data.outlook.strength}% • تقدير تحليلي غير معاير إحصائياً", color = Muted, fontSize = 10.sp)
+                        Text("نطاق المراقبة المحتمل: ${fmt(data.outlook.projectedLow)} – ${fmt(data.outlook.projectedHigh)}", color = Color.White, fontSize = 12.sp)
+                        Text("شرط التأكيد: ${data.outlook.trigger}", color = Color(0xFFFFC66D), fontSize = 11.sp)
+                        Text("إبطال السيناريو: ${data.outlook.invalidation}", color = Muted, fontSize = 11.sp)
                         data.outlook.reasons.forEach { Text("• $it", color = Color.LightGray, fontSize = 10.sp) }
                     }
                 }
