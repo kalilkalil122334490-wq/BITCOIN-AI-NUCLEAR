@@ -188,7 +188,7 @@ private fun BitcoinDashboard() {
                 Text("مخطط الشموع اليابانية • ${selectedInstrument.displayName} • $interval", color = Cyan, fontWeight = FontWeight.Bold)
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
-                        PriceChart(chartCandles.ifEmpty { data.candles }, data.frames.firstOrNull { it.interval == interval }, data, liveQuote?.first)
+                        PriceChart(chartCandles.ifEmpty { data.candles }, data.frames.firstOrNull { it.interval == interval }, data, interval, liveQuote?.first)
                         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             Text("الدعم: ${fmt(data.frames.firstOrNull { it.interval == interval }?.support)}", color = Green, fontSize = 11.sp)
                             Text("المقاومة: ${fmt(data.frames.firstOrNull { it.interval == interval }?.resistance)}", color = Red, fontSize = 11.sp)
@@ -323,10 +323,22 @@ private fun detectChartPatterns(input: List<Candle>): List<PatternMark> {
 }
 
 @Composable
-private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: MarketSnapshot, livePrice: Double?) {
+private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: MarketSnapshot, interval: String, livePrice: Double?) {
     var visibleCandles by remember { mutableStateOf(100) }
+    val intervalMillis = when (interval) {
+        "1m" -> 60_000L
+        "5m" -> 300_000L
+        "15m" -> 900_000L
+        "30m" -> 1_800_000L
+        "1h" -> 3_600_000L
+        "4h" -> 14_400_000L
+        "1d" -> 86_400_000L
+        else -> 60_000L
+    }
+    val currentBarStart = System.currentTimeMillis() / intervalMillis * intervalMillis
+    val hasCurrentBar = candles.lastOrNull()?.time?.let { it >= currentBarStart } == true
+    val freshPrice = livePrice?.takeIf { hasCurrentBar && it.isFinite() && it > 0.0 }
     val liveCandles = candles.toMutableList().also { list ->
-        val freshPrice = livePrice?.takeIf { it.isFinite() && it > 0.0 }
         if (list.isNotEmpty() && freshPrice != null) {
             val last = list.last()
             list[list.lastIndex] = last.copy(high = maxOf(last.high, freshPrice), low = minOf(last.low, freshPrice), close = freshPrice)
@@ -339,11 +351,12 @@ private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: M
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("الاتجاه: ${frame?.trend ?: "غير محدد"}", color = when (frame?.trend) { "صاعد" -> Green; "هابط" -> Red; else -> Muted }, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text(
-                if (livePrice != null && livePrice.isFinite() && livePrice > 0.0)
-                    "الشمعة الحالية • تحديث حي"
-                else
-                    "آخر شمعة متاحة • السعر الحي غير متاح",
-                color = if (livePrice != null && livePrice.isFinite() && livePrice > 0.0) Green else Muted,
+                when {
+                    freshPrice != null -> "الشمعة الحالية • تحديث حي"
+                    livePrice != null && livePrice.isFinite() && livePrice > 0.0 -> "السعر حي • لا توجد شمعة حالية صالحة"
+                    else -> "آخر شمعة متاحة • السعر الحي غير متاح"
+                },
+                color = if (freshPrice != null) Green else Muted,
                 fontSize = 10.sp
             )
         }
