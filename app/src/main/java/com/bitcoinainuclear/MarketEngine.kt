@@ -94,24 +94,11 @@ object MarketEngine {
             score += ((flow - 0.5) * 2.0).coerceIn(-1.0, 1.0) * 0.08
             evidence.add("حجم صفقات الشراء: ${"%.0f".format(Locale.US, flow * 100)}%")
         }
-        // Require broad multi-timeframe agreement before publishing a directional setup.
-        val directionalFrames = frames.filter { kotlin.math.abs(it.score) >= 0.18 }
-        val bullishFrames = directionalFrames.count { it.score > 0.0 }
-        val bearishFrames = directionalFrames.count { it.score < 0.0 }
-        val selectedAdx = selectedFrame.adx
-        val trendIsNotFlat = selectedAdx == null || selectedAdx >= 16.0
-        val higherFrames = frames.filter { it.interval == "4h" || it.interval == "1d" }
-        val higherConfirmsBuy = higherFrames.size == 2 && higherFrames.all { it.score >= 0.18 }
-        val higherConfirmsSell = higherFrames.size == 2 && higherFrames.all { it.score <= -0.18 }
-        val signal = when {
-            frames.size < intervals.size -> "WAIT"
-            !trendIsNotFlat -> "WAIT"
-            bullishFrames >= 5 && bullishFrames > bearishFrames && selectedFrame.score > 0.0 &&
-                higherConfirmsBuy && score >= 0.48 -> "BUY"
-            bearishFrames >= 5 && bearishFrames > bullishFrames && selectedFrame.score < 0.0 &&
-                higherConfirmsSell && score <= -0.48 -> "SELL"
-            else -> "WAIT"
-        }
+        // Require complete, strict multi-timeframe agreement before publishing a directional setup.
+        val signal = evaluateSignalGate(
+            frames.map { SignalFrameState(it.interval, it.score) },
+            intervals, interval, selectedFrame.score, selectedFrame.adx, score
+        )
         // This is an evidence-strength score, not a statistically calibrated win probability.
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
         val outlook = buildPredictiveOutlook(selected, selectedFrame, book, flow, price)
@@ -171,19 +158,10 @@ object MarketEngine {
         val scores = frames.map { it.score }.filter { it != 0.0 }
         val aligned = if (scores.isEmpty()) 0.0 else scores.average()
         val score = selectedFrame.score * 0.65 + aligned * 0.35
-        val directional = frames.filter { kotlin.math.abs(it.score) >= 0.18 }
-        val bullish = directional.count { it.score > 0.0 }
-        val bearish = directional.count { it.score < 0.0 }
-        val higher = frames.filter { it.interval == "4h" || it.interval == "1d" }
-        val higherBuy = higher.size == 2 && higher.all { it.score >= 0.18 }
-        val higherSell = higher.size == 2 && higher.all { it.score <= -0.18 }
-        val adxOkay = selectedFrame.adx == null || selectedFrame.adx >= 16.0
-        val signal = when {
-            frames.size < intervals.size || !adxOkay -> "WAIT"
-            bullish >= 5 && bullish > bearish && selectedFrame.score > 0.0 && higherBuy && score >= 0.48 -> "BUY"
-            bearish >= 5 && bearish > bullish && selectedFrame.score < 0.0 && higherSell && score <= -0.48 -> "SELL"
-            else -> "WAIT"
-        }
+        val signal = evaluateSignalGate(
+            frames.map { SignalFrameState(it.interval, it.score) },
+            intervals, interval, selectedFrame.score, selectedFrame.adx, score
+        )
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
         val outlook = buildPredictiveOutlook(selected, selectedFrame, null, null, quote.mid)
         val atr = selectedFrame.atr ?: throw IllegalStateException("ATR غير متاح")
