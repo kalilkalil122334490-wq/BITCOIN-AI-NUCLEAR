@@ -269,51 +269,29 @@ object MarketEngine {
 
     fun loadLivePrice(): Pair<Double, String> = fetchPrice()
 
+    // Keep quote, candles, order book and trade flow on one venue to prevent false mismatches.
     private fun fetchPrice(): Pair<Double, String> {
-        try {
-            val j = getJson("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT")
-            return j.getString("price").toDouble() to "Binance BTC/USDT"
-        } catch (_: Exception) {
-            val j = getJson("https://api.coinbase.com/v2/prices/BTC-USD/spot")
-            return j.getJSONObject("data").getString("amount").toDouble() to "Coinbase BTC/USD"
-        }
+        val j = getJson("https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT")
+        val price = j.getString("price").toDouble()
+        if (!price.isFinite() || price <= 0.0) throw IllegalStateException("سعر Binance غير صالح")
+        return price to "Binance BTC/USDT"
     }
 
     fun loadChartCandles(interval: String): List<Candle> = fetchRawCandles(interval)
 
     private fun fetchCandles(interval: String): List<Candle> {
         val closed = closedCandles(fetchRawCandles(interval), interval)
-        if (closed.size >= 60) return closed
-        return closedCandles(fetchKrakenCandles(interval), interval)
+        if (closed.size < 60) throw IllegalStateException("شموع Binance غير كافية للإطار $interval")
+        return closed
     }
 
     private fun fetchRawCandles(interval: String): List<Candle> {
-        try {
-            val arr = getArray("https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=$interval&limit=250")
-            val result = (0 until arr.length()).map { i ->
-                val row = arr.getJSONArray(i)
-                Candle(row.getLong(0), row.getString(1).toDouble(), row.getString(2).toDouble(),
-                    row.getString(3).toDouble(), row.getString(4).toDouble(), row.getString(5).toDouble())
-            }
-            if (result.size >= 2) return result
-        } catch (_: Exception) { }
-        return fetchKrakenCandles(interval)
-    }
-
-    private fun fetchKrakenCandles(interval: String): List<Candle> {
-        val minutes = mapOf("1m" to 1, "5m" to 5, "15m" to 15, "30m" to 30, "1h" to 60, "4h" to 240, "1d" to 1440)[interval]
-            ?: throw IllegalArgumentException("إطار زمني غير مدعوم")
-        val json = getJson("https://api.kraken.com/0/public/OHLC?pair=XBTUSD&interval=$minutes")
-        val errors = json.getJSONArray("error")
-        if (errors.length() > 0) throw IllegalStateException(errors.join(","))
-        val result = json.getJSONObject("result")
-        val key = result.keys().asSequence().firstOrNull { it != "last" }
-            ?: throw IllegalStateException("لا توجد شموع من Kraken")
-        val rows = result.getJSONArray(key)
-        return (0 until rows.length()).map { i ->
-            val row = rows.getJSONArray(i)
-            Candle(row.getLong(0) * 1000L, row.getString(1).toDouble(), row.getString(2).toDouble(),
-                row.getString(3).toDouble(), row.getString(4).toDouble(), row.getString(6).toDouble())
+        require(interval in intervals) { "إطار زمني غير مدعوم: $interval" }
+        val arr = getArray("https://api.binance.com/api/v3/klines?symbol=BTCUSDT&interval=$interval&limit=250")
+        return (0 until arr.length()).map { i ->
+            val row = arr.getJSONArray(i)
+            Candle(row.getLong(0), row.getString(1).toDouble(), row.getString(2).toDouble(),
+                row.getString(3).toDouble(), row.getString(4).toDouble(), row.getString(5).toDouble())
         }
     }
 
@@ -325,16 +303,8 @@ object MarketEngine {
     }
 
     private fun fetchBookImbalance(): Double {
-        try {
-            val j = getJson("https://api.binance.com/api/v3/depth?symbol=BTCUSDT&limit=20")
-            return imbalance(j.getJSONArray("bids"), j.getJSONArray("asks"))
-        } catch (_: Exception) {
-            val j = getJson("https://api.kraken.com/0/public/Depth?pair=XBTUSD&count=20")
-            val result = j.getJSONObject("result")
-            val key = result.keys().next()
-            val book = result.getJSONObject(key)
-            return imbalance(book.getJSONArray("bids"), book.getJSONArray("asks"))
-        }
+        val j = getJson("https://api.binance.com/api/v3/depth?symbol=BTCUSDT&limit=20")
+        return imbalance(j.getJSONArray("bids"), j.getJSONArray("asks"))
     }
 
     private fun imbalance(bids: JSONArray, asks: JSONArray): Double {
@@ -355,19 +325,10 @@ object MarketEngine {
                 if (!row.getBoolean("m")) buy += qty
             }
             if (total > 0) return buy / total
-        } catch (_: Exception) { }
-        val json = getJson("https://api.kraken.com/0/public/Trades?pair=XBTUSD")
-        val result = json.getJSONObject("result")
-        val key = result.keys().asSequence().firstOrNull { it != "last" } ?: return 0.5
-        val trades = result.getJSONArray(key)
-        var buy = 0.0; var total = 0.0
-        for (i in 0 until trades.length()) {
-            val row = trades.getJSONArray(i)
-            val volume = row.getString(1).toDouble()
-            total += volume
-            if (row.getString(3) == "b") buy += volume
+        } catch (e: Exception) {
+            throw IllegalStateException("بيانات تدفق صفقات Binance غير متاحة", e)
         }
-        return if (total == 0.0) 0.5 else buy / total
+        throw IllegalStateException("بيانات تدفق صفقات Binance غير كافية")
     }
 
     private fun getJson(address: String): JSONObject = JSONObject(request(address))
