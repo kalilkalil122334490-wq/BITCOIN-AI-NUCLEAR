@@ -87,7 +87,7 @@ private fun BitcoinDashboard() {
             try {
                 val latestCandles = withContext(Dispatchers.IO) {
                     if (selectedSymbol == "BTCUSDT") MarketEngine.loadChartCandles(interval)
-                    else BiquoteMarketData.fetchClosedCandles(selectedInstrument, interval)
+                    else BiquoteMarketData.fetchChartCandles(selectedInstrument, interval)
                 }
                 if (latestCandles.size >= 2) chartCandles = latestCandles
             } catch (_: Exception) {
