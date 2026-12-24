@@ -54,6 +54,8 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun BitcoinDashboard() {
     var interval by remember { mutableStateOf("15m") }
+    var selectedSymbol by remember { mutableStateOf("BTCUSDT") }
+    val selectedInstrument = MarketCatalog.find(selectedSymbol) ?: MarketCatalog.instruments.first()
     var snapshot by remember { mutableStateOf<MarketSnapshot?>(null) }
     var error by remember { mutableStateOf("جارٍ تحميل بيانات السوق الحقيقية...") }
     var refreshing by remember { mutableStateOf(false) }
@@ -64,7 +66,13 @@ private fun BitcoinDashboard() {
     LaunchedEffect(Unit) {
         while (true) {
             try {
-                liveQuote = withContext(Dispatchers.IO) { MarketEngine.loadLivePrice() }
+                liveQuote = withContext(Dispatchers.IO) {
+                    if (selectedSymbol == "BTCUSDT") MarketEngine.loadLivePrice()
+                    else {
+                        val quote = BiquoteMarketData.fetchQuote(MarketCatalog.requireLiveInstrument(selectedSymbol))
+                        quote.mid to "${quote.source} • ${quote.symbol}"
+                    }
+                }
                 quoteUpdated = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
             } catch (_: Exception) {
                 // Never label an old cached quote as live after a failed refresh.
@@ -77,7 +85,10 @@ private fun BitcoinDashboard() {
     LaunchedEffect(interval) {
         while (true) {
             try {
-                val latestCandles = withContext(Dispatchers.IO) { MarketEngine.loadChartCandles(interval) }
+                val latestCandles = withContext(Dispatchers.IO) {
+                    if (selectedSymbol == "BTCUSDT") MarketEngine.loadChartCandles(interval)
+                    else BiquoteMarketData.fetchClosedCandles(selectedInstrument, interval)
+                }
                 if (latestCandles.size >= 2) chartCandles = latestCandles
             } catch (_: Exception) {
                 // Keep the last chart data visible during temporary network failures.
@@ -90,7 +101,10 @@ private fun BitcoinDashboard() {
         while (true) {
             refreshing = true
             try {
-                val fresh = withContext(Dispatchers.IO) { MarketEngine.load(interval) }
+                val fresh = withContext(Dispatchers.IO) {
+                    if (selectedSymbol == "BTCUSDT") MarketEngine.load(interval)
+                    else MarketEngine.loadExternal(selectedInstrument, interval)
+                }
                 snapshot = fresh
                 error = ""
             } catch (e: Exception) {
@@ -108,7 +122,7 @@ private fun BitcoinDashboard() {
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("BITCOIN AI NUCLEAR", color = Cyan, fontSize = 22.sp, fontWeight = FontWeight.Black)
-            Text("منصة تحليل البيتكوين متعددة الأطر", color = Muted, fontSize = 13.sp)
+            Text("منصة تحليل متعددة الأسواق والأطر", color = Muted, fontSize = 13.sp)
             Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("🔔 إشعارات الهاتف تعمل", color = Cyan, fontWeight = FontWeight.Bold)
@@ -118,10 +132,10 @@ private fun BitcoinDashboard() {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("BTC / USDT", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(selectedInstrument.displayName, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
                         val feedStatus = when {
-                            liveQuote != null -> "● LIVE — BINANCE"
+                            liveQuote != null -> if (selectedSymbol == "BTCUSDT") "● LIVE — BINANCE" else "● LIVE — BIQUOTE"
                             snapshot != null -> "● CACHED ANALYSIS"
                             else -> "● OFFLINE"
                         }
@@ -139,7 +153,7 @@ private fun BitcoinDashboard() {
                     }
                     if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan)
                     if (error.isNotEmpty()) Text(error, color = Red, fontSize = 12.sp)
-                    Text("السعر والشمعة الحالية يتحدثان كل 5 ثوانٍ • التحليل كل 5 دقائق", color = Muted, fontSize = 10.sp)
+                    Text("السعر والشمعة يتحدثان كل 5 ثوانٍ • التحليل متعدد الأطر كل 5 دقائق", color = Muted, fontSize = 10.sp)
                 }
             }
 
@@ -152,7 +166,7 @@ private fun BitcoinDashboard() {
 
             if (snapshot != null) {
                 val data = snapshot!!
-                Text("مخطط الشموع اليابانية • $interval", color = Cyan, fontWeight = FontWeight.Bold)
+                Text("مخطط الشموع اليابانية • ${selectedInstrument.displayName} • $interval", color = Cyan, fontWeight = FontWeight.Bold)
                 Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                     Column(Modifier.padding(12.dp)) {
                         PriceChart(chartCandles.ifEmpty { data.candles }, data.frames.firstOrNull { it.interval == interval }, data, liveQuote?.first ?: data.price)
