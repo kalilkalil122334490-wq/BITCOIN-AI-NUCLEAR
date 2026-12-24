@@ -1,0 +1,101 @@
+package com.bitcoinainuclear
+
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
+import java.time.Instant
+
+/**
+ * Read-only biquote adapter for non-Binance CFDs.
+ * It deliberately rejects closed/stale quotes and open candles.
+ * This adapter is not a trading/execution API.
+ */
+data class ProviderQuote(
+    val symbol: String,
+    val bid: Double,
+    val ask: Double,
+    val mid: Double,
+    val timestampMillis: Long,
+    val source: String
+)
+
+object BiquoteMarketData {
+    private const val BASE_URL = "https://biquote.io/api"
+    private const val MAX_QUOTE_AGE_MS = 15_000L
+    private val supportedIntervals = setOf("1m", "5m", "15m", "30m", "1h", "4h", "1d")
+
+    fun fetchQuote(instrument: MarketInstrument): ProviderQuote {
+        require(instrument.candidateProvider == "biquote")
+        val providerSymbol = requireNotNull(instrument.candidateSymbol)
+        val json = getJson("$BASE_URL/$providerSymbol?allowStale=false")
+        val marketState = json.optString("marketState", "")
+        check(marketState.equals("open", ignoreCase = true)) {
+            "السوق مغلق أو لا توجد أسعار حية لـ ${instrument.displayName}"
+        }
+        check(!json.optBoolean("stale", true)) { "سعر ${instrument.displayName} قديم" }
+
+        val bid = json.getDouble("bid")
+        val ask = json.getDouble("ask")
+        val mid = json.getDouble("mid")
+        val timestamp = Instant.parse(json.getString("timestamp")).toEpochMilli()
+        val now = System.currentTimeMillis()
+        require(bid.isFinite() && ask.isFinite() && mid.isFinite() && bid > 0.0 && ask >= bid)
+        require(mid in bid..ask) { "Provider mid is outside bid/ask" }
+        require(timestamp > 0L && timestamp <= now && now - timestamp <= MAX_QUOTE_AGE_MS) {
+            "سعر ${instrument.displayName} تجاوز حد حداثة البيانات"
+        }
+        return ProviderQuote(providerSymbol, bid, ask, mid, timestamp, "biquote MT5")
+    }
+
+    fun fetchClosedCandles(instrument: MarketInstrument, interval: String): List<Candle> {
+        require(instrument.candidateProvider == "biquote")
+        require(interval in supportedIntervals) { "Unsupported timeframe: $interval" }
+        val providerSymbol = requireNotNull(instrument.candidateSymbol)
+        val json = getJson("$BASE_URL/$providerSymbol/ohlc?interval=$interval&limit=250")
+        val bars = json.getJSONArray("bars")
+        val result = ArrayList<Candle>(bars.length())
+        for (i in 0 until bars.length()) {
+            val bar = bars.getJSONObject(i)
+            if (bar.optBoolean("isOpen", true)) continue
+            val time = Instant.parse(bar.getString("openTime")).toEpochMilli()
+            val open = bar.getDouble("open")
+            val high = bar.getDouble("high")
+            val low = bar.getDouble("low")
+            val close = bar.getDouble("close")
+            val volume = when {
+                bar.optDouble("volume", 0.0) > 0.0 -> bar.getDouble("volume")
+                bar.optDouble("tickVolume", 0.0) > 0.0 -> bar.getDouble("tickVolume")
+                else -> 0.0
+            }
+            require(listOf(open, high, low, close, volume).all { it.isFinite() })
+            require(open > 0.0 && close > 0.0 && low > 0.0 && high >= maxOf(open, close, low))
+            result.add(Candle(time, open, high, low, close, volume))
+        }
+        val chronological = result.sortedBy { it.time }
+        require(chronological.size >= 60) {
+            "شموع ${instrument.displayName} غير كافية: ${chronological.size}/60"
+        }
+        return chronological
+    }
+
+    private fun getJson(url: String): JSONObject {
+        val connection = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "GET"
+            connectTimeout = 8_000
+            readTimeout = 8_000
+            setRequestProperty("Accept", "application/json")
+            setRequestProperty("User-Agent", "BitcoinAINuclear-Android")
+        }
+        try {
+            val status = connection.responseCode
+            val stream = if (status in 200..299) connection.inputStream else connection.errorStream
+            val body = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() }.orEmpty()
+            if (status !in 200..299) {
+                throw IllegalStateException("biquote HTTP $status: ${body.take(160)}")
+            }
+            return JSONObject(body)
+        } finally {
+            connection.disconnect()
+        }
+    }
+}
