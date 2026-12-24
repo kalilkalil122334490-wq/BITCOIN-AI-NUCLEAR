@@ -1,0 +1,37 @@
+package com.bitcoinainuclear
+
+/**
+ * Pure, testable multi-timeframe signal gate shared by Binance and CFD feeds.
+ * A directional signal requires all configured frames and both H4 and D1 agreement.
+ */
+internal data class SignalFrameState(val interval: String, val score: Double)
+
+internal fun evaluateSignalGate(
+    frames: List<SignalFrameState>,
+    requiredIntervals: List<String>,
+    selectedInterval: String,
+    selectedScore: Double,
+    selectedAdx: Double?,
+    combinedScore: Double
+): String {
+    val byInterval = frames.associateBy { it.interval }
+    if (requiredIntervals.any { it !in byInterval }) return "WAIT"
+    if (selectedInterval !in byInterval) return "WAIT"
+    if (selectedAdx != null && selectedAdx < 16.0) return "WAIT"
+
+    val directional = requiredIntervals.mapNotNull(byInterval::get)
+        .filter { kotlin.math.abs(it.score) >= 0.18 }
+    val bullish = directional.count { it.score > 0.0 }
+    val bearish = directional.count { it.score < 0.0 }
+    val higher = listOf("4h", "1d").mapNotNull(byInterval::get)
+    val higherBuy = higher.size == 2 && higher.all { it.score >= 0.18 }
+    val higherSell = higher.size == 2 && higher.all { it.score <= -0.18 }
+
+    return when {
+        bullish >= 5 && bullish > bearish && selectedScore > 0.0 &&
+            higherBuy && combinedScore >= 0.48 -> "BUY"
+        bearish >= 5 && bearish > bullish && selectedScore < 0.0 &&
+            higherSell && combinedScore <= -0.48 -> "SELL"
+        else -> "WAIT"
+    }
+}
