@@ -64,11 +64,11 @@ object SignalNotifications {
             String.format(Locale.US, "%,.${instrument.priceDecimals}f", value)
 
         val body = buildString {
-            append("السعر: $").append(price(snapshot.price))
+            append("السعر: ").append(instrument.quoteCurrency).append(' ').append(price(snapshot.price))
             append(" • قوة توافق الأدلة: ").append(snapshot.confidence).append("%")
-            snapshot.entry?.let { append("\nالدخول المرجعي: $").append(price(it)) }
-            snapshot.stop?.let { append("\nوقف الإبطال: $").append(price(it)) }
-            snapshot.target1?.let { append("\nالهدف الأول: $").append(price(it)) }
+            snapshot.entry?.let { append("\nالدخول المرجعي: ").append(instrument.quoteCurrency).append(' ').append(price(it)) }
+            snapshot.stop?.let { append("\nوقف الإبطال: ").append(instrument.quoteCurrency).append(' ').append(price(it)) }
+            snapshot.target1?.let { append("\nالهدف الأول: ").append(instrument.quoteCurrency).append(' ').append(price(it)) }
             append("\nالمصدر: ").append(snapshot.source)
             append("\nافحص الشارت وإدارة المخاطر قبل أي قرار.")
         }
