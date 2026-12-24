@@ -14,6 +14,9 @@ class MarketProfileTests(unittest.TestCase):
         self.assertEqual(get_profile("USOILSPOT").asset_class, "ENERGY_CFD")
         self.assertEqual(get_profile("BTCUSDT").volume_semantics, "EXCHANGE")
         self.assertEqual(get_profile("USOILSPOT").volume_semantics, "PROVIDER_DEFINED")
+        for symbol in ("US30USD", "NAS100USD", "USOILSPOT"):
+            self.assertEqual(get_profile(symbol).tick_size, 0.01)
+            self.assertEqual(get_profile(symbol).price_decimals, 2)
 
     def test_unknown_symbol_is_not_guessed(self):
         with self.assertRaises(ValueError):
