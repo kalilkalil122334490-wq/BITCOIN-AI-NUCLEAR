@@ -69,6 +69,7 @@ object SignalNotifications {
             snapshot.entry?.let { append("\nالدخول المرجعي: ").append(instrument.quoteCurrency).append(' ').append(price(it)) }
             snapshot.stop?.let { append("\nوقف الإبطال: ").append(instrument.quoteCurrency).append(' ').append(price(it)) }
             snapshot.target1?.let { append("\nالهدف الأول: ").append(instrument.quoteCurrency).append(' ').append(price(it)) }
+            append("\nوقت الإشارة (تركيا): ").append(snapshot.updated)
             append("\nالمصدر: ").append(snapshot.source)
             append("\nافحص الشارت وإدارة المخاطر قبل أي قرار.")
         }
