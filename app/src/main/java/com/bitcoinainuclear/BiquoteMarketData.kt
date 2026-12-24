@@ -28,6 +28,7 @@ object BiquoteMarketData {
         require(instrument.candidateProvider == "biquote")
         val providerSymbol = requireNotNull(instrument.candidateSymbol)
         val json = getJson("$BASE_URL/$providerSymbol?allowStale=false")
+        require(json.optString("symbol").equals(providerSymbol, ignoreCase = true)) { "Provider returned a different instrument" }
         val marketState = json.optString("marketState", "")
         check(marketState.equals("open", ignoreCase = true)) {
             "السوق مغلق أو لا توجد أسعار حية لـ ${instrument.displayName}"
@@ -44,7 +45,8 @@ object BiquoteMarketData {
         require(timestamp > 0L && timestamp <= now && now - timestamp <= MAX_QUOTE_AGE_MS) {
             "سعر ${instrument.displayName} تجاوز حد حداثة البيانات"
         }
-        return ProviderQuote(providerSymbol, bid, ask, mid, timestamp, "biquote MT5")
+        val source = json.optString("source").takeIf { it.isNotBlank() } ?: "biquote"
+        return ProviderQuote(providerSymbol, bid, ask, mid, timestamp, source)
     }
 
     fun fetchClosedCandles(instrument: MarketInstrument, interval: String): List<Candle> {
@@ -62,16 +64,20 @@ object BiquoteMarketData {
             val high = bar.getDouble("high")
             val low = bar.getDouble("low")
             val close = bar.getDouble("close")
+            // CFD feeds commonly report real volume as zero; tickVolume is the usable activity proxy.
             val volume = when {
-                bar.optDouble("volume", 0.0) > 0.0 -> bar.getDouble("volume")
                 bar.optDouble("tickVolume", 0.0) > 0.0 -> bar.getDouble("tickVolume")
+                bar.optDouble("volume", 0.0) > 0.0 -> bar.getDouble("volume")
                 else -> 0.0
             }
             require(listOf(open, high, low, close, volume).all { it.isFinite() })
             require(open > 0.0 && close > 0.0 && low > 0.0 && high >= maxOf(open, close, low))
             result.add(Candle(time, open, high, low, close, volume))
         }
-        val chronological = result.sortedBy { it.time }
+        val chronological = result.distinctBy { it.time }.sortedBy { it.time }
+        require(chronological.zipWithNext().all { (a, b) -> b.time > a.time }) {
+            "Provider candle timestamps are not strictly increasing"
+        }
         require(chronological.size >= 60) {
             "شموع ${instrument.displayName} غير كافية: ${chronological.size}/60"
         }
