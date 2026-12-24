@@ -1,8 +1,8 @@
 package com.bitcoinainuclear
 
 /**
- * Explicit instrument catalogue. A profile is not proof that a live feed exists.
- * Non-Binance instruments remain disabled until a verified provider adapter is added.
+ * Explicit instrument catalogue. Provider candidates are discovery metadata only;
+ * a candidate does not enable quotes or imply that the adapter is connected.
  */
 enum class MarketAssetClass { CRYPTO, INDEX_CFD, ENERGY_CFD }
 enum class MarketFeed { BINANCE_SPOT, NOT_CONNECTED }
@@ -15,6 +15,9 @@ data class MarketInstrument(
     val priceDecimals: Int,
     val feed: MarketFeed,
     val feedSymbol: String? = null,
+    val candidateProvider: String? = null,
+    val candidateSymbol: String? = null,
+    val providerNote: String? = null,
     val session: String
 ) {
     val isLiveEnabled: Boolean
@@ -40,6 +43,9 @@ object MarketCatalog {
             quoteCurrency = "USD",
             priceDecimals = 1,
             feed = MarketFeed.NOT_CONNECTED,
+            candidateProvider = "biquote",
+            candidateSymbol = "US30",
+            providerNote = "Symbol listed by provider; adapter and quote validation pending",
             session = "Weekday extended"
         ),
         MarketInstrument(
@@ -49,6 +55,9 @@ object MarketCatalog {
             quoteCurrency = "USD",
             priceDecimals = 1,
             feed = MarketFeed.NOT_CONNECTED,
+            candidateProvider = "biquote",
+            candidateSymbol = "USTEC",
+            providerNote = "Provider labels Nasdaq 100 as USTEC; adapter and quote validation pending",
             session = "Weekday extended"
         ),
         MarketInstrument(
@@ -58,6 +67,9 @@ object MarketCatalog {
             quoteCurrency = "USD",
             priceDecimals = 3,
             feed = MarketFeed.NOT_CONNECTED,
+            candidateProvider = "biquote",
+            candidateSymbol = "USOIL",
+            providerNote = "Provider currently lists USOIL as closed; do not treat its last price as live",
             session = "Weekday extended"
         )
     )
