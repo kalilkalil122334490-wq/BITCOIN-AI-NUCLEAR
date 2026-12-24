@@ -136,7 +136,7 @@ private fun BitcoinDashboard() {
             Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("🔔 إشعارات الهاتف تعمل", color = Cyan, fontWeight = FontWeight.Bold)
-                    Text("يراقب التطبيق إشارات BUY وSELL المؤكدة في الخلفية ويرسل تنبيهاً عند تغير الإشارة. قد يؤخر نظام Android الفحص الدوري لتوفير البطارية.", color = Muted, fontSize = 11.sp)
+                    Text("يراقب التطبيق إشارات BUY وSELL المؤكدة في الخلفية. الفحص الدوري كل 15 دقيقة على الأقل، وقد يؤخره Android لتوفير البطارية.", color = Muted, fontSize = 11.sp)
                 }
             }
             Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
