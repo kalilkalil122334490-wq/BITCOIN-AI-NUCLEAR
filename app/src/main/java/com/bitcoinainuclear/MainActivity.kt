@@ -316,7 +316,10 @@ private fun detectChartPatterns(input: List<Candle>): List<PatternMark> {
             marks.add(PatternMark("مثلث متقلص", h1.first, h1.third, h2.first, h2.third, c.last().close >= c.first().close))
         }
     }
-    return marks.distinctBy { it.name }.take(3)
+    val offset = input.size - c.size
+    return marks.distinctBy { it.name }.take(3).map {
+        it.copy(firstIndex = it.firstIndex + offset, secondIndex = it.secondIndex + offset)
+    }
 }
 
 @Composable
