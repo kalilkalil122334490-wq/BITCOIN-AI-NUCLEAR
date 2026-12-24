@@ -152,14 +152,13 @@ private fun BitcoinDashboard() {
                         Text(feedStatus, color = if (liveQuote != null) Green else Red, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                     }
                     Text(
-                        liveQuote?.let { "$" + String.format(Locale.US, "%,.${selectedInstrument.priceDecimals}f", it.first) }
-                            ?: snapshot?.let { "$" + String.format(Locale.US, "%,.${selectedInstrument.priceDecimals}f", it.price) } ?: "--",
+                        liveQuote?.let { "$" + String.format(Locale.US, "%,.${selectedInstrument.priceDecimals}f", it.first) } ?: "--",
                         fontSize = 32.sp, color = Color.White, fontWeight = FontWeight.Bold
                     )
                     if (liveQuote != null) {
                         Text("${liveQuote!!.second}  •  ${quoteUpdated}", color = Green, fontSize = 11.sp)
                     } else if (snapshot != null) {
-                        Text("${snapshot!!.source}  •  ${snapshot!!.updated}", color = Green, fontSize = 11.sp)
+                        Text("آخر تحليل: ${snapshot!!.source} • ${snapshot!!.updated} — ليس سعراً حياً", color = Muted, fontSize = 11.sp)
                     }
                     if (refreshing) LinearProgressIndicator(Modifier.fillMaxWidth(), color = Cyan)
                     if (error.isNotEmpty()) Text(error, color = Red, fontSize = 12.sp)
