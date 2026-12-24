@@ -99,15 +99,14 @@ object MarketEngine {
         val selectedAdx = selectedFrame.adx
         val trendIsNotFlat = selectedAdx == null || selectedAdx >= 16.0
         val higherFrames = frames.filter { it.interval == "4h" || it.interval == "1d" }
-            .filter { kotlin.math.abs(it.score) >= 0.18 }
-        val higherConfirmsBuy = higherFrames.any { it.score > 0.0 } && higherFrames.none { it.score < 0.0 }
-        val higherConfirmsSell = higherFrames.any { it.score < 0.0 } && higherFrames.none { it.score > 0.0 }
+        val higherConfirmsBuy = higherFrames.size == 2 && higherFrames.all { it.score >= 0.18 }
+        val higherConfirmsSell = higherFrames.size == 2 && higherFrames.all { it.score <= -0.18 }
         val signal = when {
-            frames.size < 4 -> "WAIT"
+            frames.size < intervals.size -> "WAIT"
             !trendIsNotFlat -> "WAIT"
-            bullishFrames >= 4 && bullishFrames > bearishFrames && selectedFrame.score > 0.0 &&
+            bullishFrames >= 5 && bullishFrames > bearishFrames && selectedFrame.score > 0.0 &&
                 higherConfirmsBuy && score >= 0.48 -> "BUY"
-            bearishFrames >= 4 && bearishFrames > bullishFrames && selectedFrame.score < 0.0 &&
+            bearishFrames >= 5 && bearishFrames > bullishFrames && selectedFrame.score < 0.0 &&
                 higherConfirmsSell && score <= -0.48 -> "SELL"
             else -> "WAIT"
         }
@@ -173,14 +172,13 @@ object MarketEngine {
         val bullish = directional.count { it.score > 0.0 }
         val bearish = directional.count { it.score < 0.0 }
         val higher = frames.filter { it.interval == "4h" || it.interval == "1d" }
-            .filter { kotlin.math.abs(it.score) >= 0.18 }
-        val higherBuy = higher.any { it.score > 0.0 } && higher.none { it.score < 0.0 }
-        val higherSell = higher.any { it.score < 0.0 } && higher.none { it.score > 0.0 }
+        val higherBuy = higher.size == 2 && higher.all { it.score >= 0.18 }
+        val higherSell = higher.size == 2 && higher.all { it.score <= -0.18 }
         val adxOkay = selectedFrame.adx == null || selectedFrame.adx >= 16.0
         val signal = when {
-            frames.size < 4 || !adxOkay -> "WAIT"
-            bullish >= 4 && bullish > bearish && selectedFrame.score > 0.0 && higherBuy && score >= 0.48 -> "BUY"
-            bearish >= 4 && bearish > bullish && selectedFrame.score < 0.0 && higherSell && score <= -0.48 -> "SELL"
+            frames.size < intervals.size || !adxOkay -> "WAIT"
+            bullish >= 5 && bullish > bearish && selectedFrame.score > 0.0 && higherBuy && score >= 0.48 -> "BUY"
+            bearish >= 5 && bearish > bullish && selectedFrame.score < 0.0 && higherSell && score <= -0.48 -> "SELL"
             else -> "WAIT"
         }
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
@@ -210,7 +208,7 @@ object MarketEngine {
         val reasons = mutableListOf(
             "مصدر السعر والشموع: ${quote.source}",
             "اتجاه الإطار المحدد: ${selectedFrame.trend}",
-            "توافق الأطر المتاحة: ${frames.size}/${intervals.size}"
+            "توافق الأطر المتاحة: ${frames.size}/${intervals.size} — لا تصدر إشارة قبل اكتمالها كلها"
         )
         selectedFrame.rsi?.let { reasons.add("RSI: ${"%.1f".format(Locale.US, it)}") }
         if (signal == "WAIT") reasons.add("الأدلة غير كافية أو متعارضة؛ لا توجد صفقة")
