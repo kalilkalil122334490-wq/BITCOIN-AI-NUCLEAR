@@ -63,7 +63,7 @@ private fun BitcoinDashboard() {
     var quoteUpdated by remember { mutableStateOf("") }
     var chartCandles by remember { mutableStateOf<List<Candle>>(emptyList()) }
 
-    LaunchedEffect(Unit) {
+    LaunchedEffect(selectedSymbol) {
         while (true) {
             try {
                 liveQuote = withContext(Dispatchers.IO) {
@@ -82,7 +82,7 @@ private fun BitcoinDashboard() {
         }
     }
 
-    LaunchedEffect(interval) {
+    LaunchedEffect(selectedSymbol, interval) {
         while (true) {
             try {
                 val latestCandles = withContext(Dispatchers.IO) {
@@ -97,7 +97,7 @@ private fun BitcoinDashboard() {
         }
     }
 
-    LaunchedEffect(interval) {
+    LaunchedEffect(selectedSymbol, interval) {
         while (true) {
             refreshing = true
             try {
@@ -123,6 +123,16 @@ private fun BitcoinDashboard() {
         ) {
             Text("BITCOIN AI NUCLEAR", color = Cyan, fontSize = 22.sp, fontWeight = FontWeight.Black)
             Text("منصة تحليل متعددة الأسواق والأطر", color = Muted, fontSize = 13.sp)
+            Text("اختر السوق", color = Cyan, fontWeight = FontWeight.Bold)
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                MarketCatalog.instruments.forEach { instrument ->
+                    FilterChip(
+                        selected = selectedSymbol == instrument.symbol,
+                        onClick = { selectedSymbol = instrument.symbol; snapshot = null; chartCandles = emptyList(); liveQuote = null },
+                        label = { Text(instrument.displayName) }
+                    )
+                }
+            }
             Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("🔔 إشعارات الهاتف تعمل", color = Cyan, fontWeight = FontWeight.Bold)
