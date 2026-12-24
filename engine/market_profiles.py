@@ -31,15 +31,15 @@ PROFILES: dict[str, MarketProfile] = {
         "24_7", "EXCHANGE", 1.8, 0.00015, 0.12,
     ),
     "US30USD": MarketProfile(
-        "US30USD", "US Wall St 30", "INDEX_CFD", "USD", 0.1, 1,
+        "US30USD", "US Wall St 30", "INDEX_CFD", "USD", 0.01, 2,
         "WEEKDAY_EXTENDED", "PROVIDER_DEFINED", 2.0, 0.00020, 0.10,
     ),
     "NAS100USD": MarketProfile(
-        "NAS100USD", "US Nas 100", "INDEX_CFD", "USD", 0.1, 1,
+        "NAS100USD", "US Nas 100", "INDEX_CFD", "USD", 0.01, 2,
         "WEEKDAY_EXTENDED", "PROVIDER_DEFINED", 2.0, 0.00025, 0.10,
     ),
     "USOILSPOT": MarketProfile(
-        "USOILSPOT", "WTI Oil Spot", "ENERGY_CFD", "USD", 0.001, 3,
+        "USOILSPOT", "WTI Oil Spot", "ENERGY_CFD", "USD", 0.01, 2,
         "WEEKDAY_EXTENDED", "PROVIDER_DEFINED", 2.2, 0.00030, 0.12,
     ),
 }
