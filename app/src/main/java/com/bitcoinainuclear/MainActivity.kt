@@ -288,6 +288,7 @@ private fun detectChartPatterns(input: List<Candle>): List<PatternMark> {
 
 @Composable
 private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: MarketSnapshot, livePrice: Double) {
+    var visibleCandles by remember { mutableStateOf(100) }
     val liveCandles = candles.toMutableList().also { list ->
         if (list.isNotEmpty() && livePrice.isFinite() && livePrice > 0.0) {
             val last = list.last()
@@ -300,8 +301,14 @@ private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: M
             Text("الاتجاه: ${frame?.trend ?: "غير محدد"}", color = when (frame?.trend) { "صاعد" -> Green; "هابط" -> Red; else -> Muted }, fontSize = 11.sp, fontWeight = FontWeight.Bold)
             Text("الشمعة الحالية • تحديث حي", color = Muted, fontSize = 10.sp)
         }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            Text("شموع ظاهرة: $visibleCandles", color = Muted, fontSize = 10.sp)
+            TextButton(onClick = { visibleCandles = (visibleCandles - 20).coerceAtLeast(20) }, enabled = visibleCandles > 20) { Text("تكبير +") }
+            TextButton(onClick = { visibleCandles = (visibleCandles + 20).coerceAtMost(250) }, enabled = visibleCandles < 250) { Text("تصغير −") }
+            TextButton(onClick = { visibleCandles = 100 }) { Text("إعادة") }
+        }
         Canvas(Modifier.fillMaxWidth().height(270.dp).background(Panel, RoundedCornerShape(8.dp))) {
-            val values = liveCandles.takeLast(100)
+            val values = liveCandles.takeLast(visibleCandles)
             if (values.size < 2) return@Canvas
             val rawMin = values.minOf { it.low }
             val rawMax = values.maxOf { it.high }
