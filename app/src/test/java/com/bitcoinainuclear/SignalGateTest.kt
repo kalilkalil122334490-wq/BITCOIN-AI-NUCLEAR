@@ -13,7 +13,7 @@ class SignalGateTest {
     fun buyRequiresFiveFramesAndBothHigherFrames() {
         val states = frames(mapOf(
             "1m" to 0.35, "5m" to 0.40, "15m" to 0.50,
-            "30m" to 0.25, "1h" to 0.30, "4h" to 0.45, "1d" to 0.40
+            "30m" to 0.0, "1h" to 0.0, "4h" to 0.45, "1d" to 0.40
         ))
         assertEquals("BUY", evaluateSignalGate(states, required, "15m", 0.50, 22.0, 0.62))
     }
@@ -21,8 +21,8 @@ class SignalGateTest {
     @Test
     fun fourDirectionalFramesAreNotEnough() {
         val states = frames(mapOf(
-            "1m" to 0.35, "5m" to 0.40, "15m" to 0.50,
-            "30m" to 0.25, "1h" to 0.0, "4h" to 0.45, "1d" to 0.40
+            "1m" to 0.35, "5m" to 0.0, "15m" to 0.50,
+            "30m" to 0.0, "1h" to 0.0, "4h" to 0.45, "1d" to 0.40
         ))
         assertEquals("WAIT", evaluateSignalGate(states, required, "15m", 0.50, 22.0, 0.62))
     }
