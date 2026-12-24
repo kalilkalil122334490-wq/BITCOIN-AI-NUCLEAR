@@ -308,7 +308,7 @@ object MarketEngine {
         }
         val macdSignal = macdHistogram(closes)
         if (macdSignal != null) score += if (macdSignal > 0) 0.10 else if (macdSignal < 0) -0.10 else 0.0
-        val adxSignal = adxValue(candles)
+        val adxSignal = calculateWilderAdx(candles)
         if (adxSignal != null && adxSignal < 15.0) score *= 0.75
         val trend = when {
             score > 0.18 -> "صاعد"
@@ -461,23 +461,6 @@ object MarketEngine {
         val sd = kotlin.math.sqrt(w.sumOf { (it - mean) * (it - mean) } / 20.0)
         return (mean + 2 * sd) to (mean - 2 * sd)
     }
-
-    private fun adxValue(c: List<Candle>, p: Int = 14): Double? {
-        if (c.size <= p + 1) return null
-        val dx = mutableListOf<Double>()
-        for (i in 1 until c.size) {
-            val up = c[i].high - c[i-1].high
-            val down = c[i-1].low - c[i].low
-            val plus = if (up > down && up > 0) up else 0.0
-            val minus = if (down > up && down > 0) down else 0.0
-            val tr = maxOf(c[i].high-c[i].low, kotlin.math.abs(c[i].high-c[i-1].close), kotlin.math.abs(c[i].low-c[i-1].close))
-            val pdi = if (tr == 0.0) 0.0 else plus / tr * 100
-            val mdi = if (tr == 0.0) 0.0 else minus / tr * 100
-            dx.add(if (pdi + mdi == 0.0) 0.0 else kotlin.math.abs(pdi-mdi)/(pdi+mdi)*100)
-        }
-        return if (dx.size < p) null else dx.takeLast(p).average()
-    }
-
 
     private fun lockConfirmedLevels(
         tf: String,
