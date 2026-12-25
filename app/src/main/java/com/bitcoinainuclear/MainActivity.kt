@@ -20,6 +20,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
@@ -63,6 +64,58 @@ private fun BitcoinDashboard() {
     var liveQuote by remember { mutableStateOf<Pair<Double, String>?>(null) }
     var quoteUpdated by remember { mutableStateOf("") }
     var chartCandles by remember { mutableStateOf<List<Candle>>(emptyList()) }
+    val context = LocalContext.current
+    val journalStore = remember { TradeJournalStore(context) }
+    var showTradeJournal by remember { mutableStateOf(false) }
+
+    LaunchedEffect(snapshot, selectedSymbol, interval) {
+        val data = snapshot ?: return@LaunchedEffect
+        if (data.signal !in setOf("BUY", "SELL")) return@LaunchedEffect
+        val entry = data.entry ?: return@LaunchedEffect
+        val stop = data.stop ?: return@LaunchedEffect
+        val tp1 = data.target1 ?: return@LaunchedEffect
+        val tp2 = data.target2 ?: return@LaunchedEffect
+        val tp3 = data.target3 ?: return@LaunchedEffect
+        val ordered = if (data.signal == "BUY") stop < entry && entry < tp1 && tp1 < tp2 && tp2 < tp3
+            else stop > entry && entry > tp1 && tp1 > tp2 && tp2 > tp3
+        if (!ordered) return@LaunchedEffect
+        val open = journalStore.plans().any {
+            it.market == selectedSymbol && it.status in setOf(TradeStatus.ACTIVE, TradeStatus.TARGET_1, TradeStatus.TARGET_2, TradeStatus.PENDING)
+        }
+        if (!open) {
+            val now = System.currentTimeMillis()
+            val duration = when (interval) {
+                "1m" -> 4 * 60_000L; "5m" -> 20 * 60_000L; "15m" -> 60 * 60_000L
+                "30m" -> 2 * 60 * 60_000L; "1h" -> 4 * 60 * 60_000L
+                "4h" -> 16 * 60 * 60_000L; else -> 4 * 24 * 60 * 60_000L
+            }
+            val plan = TradePlan(
+                id = "$selectedSymbol-$now", market = selectedSymbol,
+                side = if (data.signal == "BUY") TradeSide.BUY else TradeSide.SELL,
+                entry = entry, stop = stop, target1 = tp1, target2 = tp2, target3 = tp3,
+                trigger = EntryTrigger.TOUCH_ENTRY, triggerPrice = entry, invalidationPrice = stop,
+                createdAtMillis = now, expiresAtMillis = now + duration,
+                status = TradeStatus.ACTIVE, activatedAtMillis = now, notes = data.reasons
+            )
+            journalStore.save(plan)
+            journalStore.appendEvent(TradeEvent(plan.id, selectedSymbol, TradeStatus.ACTIVE,
+                "تسجيل توصية مباشرة مكتملة المستويات من تحليل السوق", now))
+        }
+    }
+
+    LaunchedEffect(liveQuote, selectedSymbol) {
+        val price = liveQuote?.first ?: return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        journalStore.plans().filter {
+            it.market == selectedSymbol && it.status in setOf(TradeStatus.ACTIVE, TradeStatus.TARGET_1, TradeStatus.TARGET_2)
+        }.forEach { plan ->
+            val (updated, event) = AdvancedTradingEngine.updateActive(plan, price, now)
+            if (event != null) {
+                journalStore.save(updated)
+                journalStore.appendEvent(event)
+            }
+        }
+    }
 
     LaunchedEffect(selectedSymbol) {
         while (true) {
@@ -126,6 +179,12 @@ private fun BitcoinDashboard() {
         ) {
             Text("BITCOIN AI NUCLEAR", color = Cyan, fontSize = 22.sp, fontWeight = FontWeight.Black)
             Text("منصة تحليل متعددة الأسواق والأطر", color = Muted, fontSize = 13.sp)
+            Button(onClick = { showTradeJournal = true }, modifier = Modifier.fillMaxWidth()) {
+                Text("فتح شاشة الصفقات والتوصيات")
+            }
+            if (showTradeJournal) {
+                TradeJournalScreen(journalStore) { showTradeJournal = false }
+            } else {
             Text("اختر السوق", color = Cyan, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 MarketCatalog.instruments.forEach { instrument ->
@@ -281,7 +340,8 @@ private fun BitcoinDashboard() {
                 }
             }
             Text("تنبيه المخاطر: التحليل آلي ومساند للقرار فقط. لا توجد أرباح مضمونة ولا يتم تنفيذ أوامر تداول.", color = Muted, fontSize = 10.sp)
-            Text("BITCOIN AI NUCLEAR • إصدار التطوير 0.3", color = Cyan, fontSize = 10.sp)
+            Text("BITCOIN AI NUCLEAR • إصدار التطوير 0.4", color = Cyan, fontSize = 10.sp)
+            }
         }
     }
 }
