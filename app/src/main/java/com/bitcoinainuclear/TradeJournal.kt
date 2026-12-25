@@ -64,6 +64,14 @@ object TradeJournalStore {
         }
     }
 
+    fun recentStopLossStreak(context: Context, market: String): Int {
+        var streak = 0
+        for (item in load(context).filter { it.market == market }.asReversed()) {
+            if (item.outcome == "STOP_HIT") streak++ else break
+        }
+        return streak.coerceAtMost(3)
+    }
+
     fun recordSignal(context: Context, snapshot: MarketSnapshot, instrument: MarketInstrument, timeframe: String) {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val lastKey = "last_signal_${instrument.symbol}"
