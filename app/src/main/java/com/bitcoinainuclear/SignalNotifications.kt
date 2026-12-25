@@ -79,9 +79,13 @@ object SignalNotifications {
         val body = buildString {
             append("السعر: ").append(instrument.quoteCurrency).append(' ').append(price(snapshot.price))
             append(" • قوة توافق الأدلة: ").append(snapshot.confidence).append("%")
-            snapshot.entry?.let { append("\nالدخول المرجعي: ").append(instrument.quoteCurrency).append(' ').append(price(it)) }
-            snapshot.stop?.let { append("\nوقف الإبطال: ").append(instrument.quoteCurrency).append(' ').append(price(it)) }
-            snapshot.target1?.let { append("\nالهدف الأول: ").append(instrument.quoteCurrency).append(' ').append(price(it)) }
+            append("\nالدخول المرجعي: ").append(instrument.quoteCurrency).append(' ').append(price(entry))
+            append("\nوقف الخسارة/الإبطال: ").append(instrument.quoteCurrency).append(' ').append(price(stop))
+            append("\nالهدف الأول TP1: ").append(instrument.quoteCurrency).append(' ').append(price(target1))
+            append("\nالهدف الثاني TP2: ").append(instrument.quoteCurrency).append(' ').append(price(target2))
+            append("\nالهدف الثالث/الخروج النهائي TP3: ").append(instrument.quoteCurrency).append(' ').append(price(target3))
+            append("\nالعائد إلى المخاطرة حتى TP2: 1:").append(String.format(Locale.US, "%.2f", reward / risk))
+            append("\nالخطة: تخفيف جزئي عند TP1 وTP2 وإغلاق المتبقي عند TP3 أو وقف الخسارة.")
             append("\nوقت الإشارة (تركيا): ").append(snapshot.updated)
             append("\nالمصدر: ").append(snapshot.source)
             append("\nافحص الشارت وإدارة المخاطر قبل أي قرار.")
