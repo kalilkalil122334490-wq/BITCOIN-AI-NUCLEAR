@@ -5,6 +5,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.TimeZone
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
@@ -16,6 +20,7 @@ import java.util.Locale
 fun TradeJournalScreen(store: TradeJournalStore, onBack: () -> Unit) {
     var plans by remember { mutableStateOf(store.plans()) }
     var events by remember { mutableStateOf(store.events()) }
+    LaunchedEffect(store) { while (true) { delay(3_000); plans = store.plans(); events = store.events() } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("الصفقات والتوصيات", color = Color(0xFF54D6E8), fontSize = 21.sp, fontWeight = FontWeight.Black)
@@ -52,7 +57,7 @@ private fun section(title: String, items: List<TradePlan>) {
                 Text("${plan.market} • ${plan.side.name} • ${plan.status.name}", color = if (plan.side == TradeSide.BUY) Color(0xFF55D6A0) else Color(0xFFFF6B75), fontWeight = FontWeight.Bold)
                 Text("الدخول: ${price(plan.entry)}  |  الوقف: ${price(plan.stop)}", color = Color.White, fontSize = 12.sp)
                 Text("TP1: ${price(plan.target1)}  |  TP2: ${price(plan.target2)}  |  TP3: ${price(plan.target3)}", color = Color(0xFF55D6A0), fontSize = 12.sp)
-                Text("وقت الإنشاء: ${plan.createdAtMillis} • الصلاحية: ${plan.expiresAtMillis}", color = Color(0xFF9BAAC1), fontSize = 10.sp)
+                Text("وقت الإنشاء: ${turkeyTime(plan.createdAtMillis)} • الصلاحية: ${turkeyTime(plan.expiresAtMillis)}", color = Color(0xFF9BAAC1), fontSize = 10.sp)
                 if (plan.notes.isNotEmpty()) Text(plan.notes.take(3).joinToString(" • "), color = Color.LightGray, fontSize = 10.sp)
             }
         }
@@ -60,3 +65,4 @@ private fun section(title: String, items: List<TradePlan>) {
 }
 
 private fun price(value: Double): String = String.format(Locale.US, "%,.2f", value)
+private fun turkeyTime(value: Long): String = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("Europe/Istanbul") }.format(Date(value))
