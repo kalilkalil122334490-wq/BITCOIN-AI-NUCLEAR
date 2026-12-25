@@ -23,6 +23,17 @@ class MarketCatalogTest {
     }
 
     @Test
+    fun recommendationValidityMatchesSelectedTimeframe() {
+        assertEquals(15, validityMinutes("1m"))
+        assertEquals(30, validityMinutes("5m"))
+        assertEquals(60, validityMinutes("15m"))
+        assertEquals(120, validityMinutes("30m"))
+        assertEquals(240, validityMinutes("1h"))
+        assertEquals(480, validityMinutes("4h"))
+        assertEquals(1440, validityMinutes("1d"))
+    }
+
+    @Test
     fun onePercentRiskOnOneHundredDollarBalanceIsOneDollar() {
         val result = PriceMathEngine.calculate(
             entry = 100.0,
