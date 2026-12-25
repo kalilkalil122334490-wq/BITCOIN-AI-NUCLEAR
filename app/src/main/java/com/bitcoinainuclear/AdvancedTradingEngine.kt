@@ -222,6 +222,8 @@ object AdvancedTradingEngine {
         fun event(status: TradeStatus, text: String) =
             plan.copy(status = status, closePrice = if (status in setOf(TradeStatus.CLOSED_TARGET_3, TradeStatus.CLOSED_STOP)) price else null) to
                 TradeEvent(plan.id, plan.market, status, text, nowMillis)
+        if (nowMillis >= plan.expiresAtMillis)
+            return event(TradeStatus.EXPIRED, "انتهت صلاحية الصفقة؛ أغلقت المتابعة الزمنية")
         if ((plan.side == TradeSide.BUY && price <= plan.stop) || (plan.side == TradeSide.SELL && price >= plan.stop))
             return event(TradeStatus.CLOSED_STOP, "تم الوصول إلى وقف الخسارة")
         if (plan.side == TradeSide.BUY) {
