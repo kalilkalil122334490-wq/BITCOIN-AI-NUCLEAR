@@ -81,6 +81,30 @@ object PriceMathEngine {
         return kotlin.math.sign(trendScore) * 0.04 * strength
     }
 
+    /** Returns true only when the broker minimum lot stays within the configured cash-risk budget. */
+    fun minimumLotWithinRisk(
+        entry: Double,
+        stop: Double,
+        priceDecimals: Int,
+        accountBalance: Double,
+        riskPercent: Double,
+        contractUnitsPerLot: Double?,
+        minimumLot: Double?
+    ): Boolean {
+        if (contractUnitsPerLot == null || minimumLot == null ||
+            !contractUnitsPerLot.isFinite() || !minimumLot.isFinite() ||
+            contractUnitsPerLot <= 0.0 || minimumLot <= 0.0 ||
+            !accountBalance.isFinite() || accountBalance <= 0.0 ||
+            !riskPercent.isFinite() || riskPercent <= 0.0 || riskPercent > 100.0
+        ) return false
+        val normalizedEntry = normalize(entry, priceDecimals)
+        val normalizedStop = normalize(stop, priceDecimals)
+        if (normalizedEntry == normalizedStop) return false
+        val minimumLotRisk = abs(normalizedEntry - normalizedStop) * contractUnitsPerLot * minimumLot
+        val riskBudget = accountBalance * riskPercent / 100.0
+        return minimumLotRisk.isFinite() && minimumLotRisk <= riskBudget + 1e-9
+    }
+
     fun calculate(
         entry: Double,
         stop: Double,
