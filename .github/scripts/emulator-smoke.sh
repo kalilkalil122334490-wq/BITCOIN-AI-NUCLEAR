@@ -7,8 +7,24 @@ ACTIVITY="$PKG/.MainActivity"
 
 mkdir -p emulator-diagnostics
 adb devices -l | tee emulator-diagnostics/devices.txt
-adb wait-for-device
-adb shell getprop sys.boot_completed | grep -q "1"
+if ! timeout 120s adb wait-for-device; then
+  echo "Emulator did not become available within 120 seconds"
+  adb devices -l | tee emulator-diagnostics/devices-timeout.txt || true
+  exit 1
+fi
+booted=0
+for attempt in $(seq 1 60); do
+  if [ "$(timeout 10s adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" = "1" ]; then
+    booted=1
+    break
+  fi
+  sleep 5
+done
+if [ "$booted" -ne 1 ]; then
+  echo "Emulator boot did not complete within 5 minutes"
+  timeout 10s adb shell getprop sys.boot_completed > emulator-diagnostics/boot-status.txt 2>&1 || true
+  exit 1
+fi
 adb install -r "$APK"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb shell am force-stop "$PKG"
@@ -21,7 +37,7 @@ if grep -E "FATAL EXCEPTION|Process: $PKG" emulator-diagnostics/logcat.txt; then
   exit 1
 fi
 
-adb shell uiautomator dump /data/local/tmp/window.xml
+timeout 30s adb shell uiautomator dump /data/local/tmp/window.xml
 adb pull /data/local/tmp/window.xml emulator-diagnostics/window.xml
 for expected in "NUCLEAR" "اختر السوق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100" "فتح شاشة الصفقات والتوصيات"; do
   if ! grep -Fq "$expected" emulator-diagnostics/window.xml; then
@@ -49,7 +65,7 @@ x1, y1, x2, y2 = map(int, match.groups())
 subprocess.run(["adb", "shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2)], check=True)
 PY
 sleep 5
-adb shell uiautomator dump /data/local/tmp/recommendations.xml
+timeout 30s adb shell uiautomator dump /data/local/tmp/recommendations.xml
 adb pull /data/local/tmp/recommendations.xml emulator-diagnostics/recommendations.xml
 for expected in "الصفقات والتوصيات" "التوصيات المباشرة" "التوصيات المعلقة"; do
   if ! grep -Fq "$expected" emulator-diagnostics/recommendations.xml; then
@@ -61,7 +77,7 @@ done
 
 adb shell input swipe 540 1550 540 450 500
 sleep 2
-adb shell uiautomator dump /data/local/tmp/journal.xml
+timeout 30s adb shell uiautomator dump /data/local/tmp/journal.xml
 adb pull /data/local/tmp/journal.xml emulator-diagnostics/journal.xml
 for expected in "السجل السابق" "آخر أحداث الصفقات" "هذه توصيات متابعة فقط"; do
   if ! grep -Fq "$expected" emulator-diagnostics/journal.xml; then
