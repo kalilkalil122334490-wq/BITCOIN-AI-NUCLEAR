@@ -142,9 +142,9 @@ class BitcoinSignalWorker(
             try {
                 val snapshot = withContext(Dispatchers.IO) {
                     if (instrument.symbol == "BTCUSDT") {
-                        MarketEngine.load("15m")
+                        MarketEngine.load("15m", TradeJournalStore.recentStopLossStreak(applicationContext, instrument.symbol))
                     } else {
-                        MarketEngine.loadExternal(instrument, "15m")
+                        MarketEngine.loadExternal(instrument, "15m", TradeJournalStore.recentStopLossStreak(applicationContext, instrument.symbol))
                     }
                 }
                 TradeJournalStore.recordSignal(applicationContext, snapshot, instrument, "15m")
