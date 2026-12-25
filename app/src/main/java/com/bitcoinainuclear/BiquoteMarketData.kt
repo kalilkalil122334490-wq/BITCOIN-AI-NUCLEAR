@@ -7,7 +7,8 @@ import java.time.Instant
 
 /**
  * Read-only biquote adapter for non-Binance CFDs.
- * It deliberately rejects closed/stale quotes and open candles.
+ * It keeps a recent last quote visible when the market is closed, marks it non-live,
+ * and the analysis engine rejects it until a fresh open-market quote arrives.
  * This adapter is not a trading/execution API.
  */
 data class ProviderQuote(
