@@ -89,7 +89,14 @@ jobs:
           set -Eeuo pipefail
           mkdir -p emulator-diagnostics
           trap 'status=$?; echo "Emulator boot failed (exit $status); diagnostics:"; adb devices -l || true; tail -n 200 emulator-diagnostics/emulator.log || true; exit "$status"' ERR
-          echo "no" | avdmanager create avd --force --name ci-api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force --name ci-api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2" --path "$ANDROID_AVD_HOME/ci-api35.avd"
+          echo "Created AVD files:"
+          ls -la "$ANDROID_AVD_HOME"
+          test -s "$ANDROID_AVD_HOME/ci-api35.ini"
+          emulator -list-avds | tee emulator-diagnostics/available-avds.txt
+          grep -Fxq "ci-api35" emulator-diagnostics/available-avds.txt
           emulator -version
           nohup emulator -avd ci-api35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel auto > emulator-diagnostics/emulator.log 2>&1 &
           echo $! > emulator-diagnostics/emulator.pid
