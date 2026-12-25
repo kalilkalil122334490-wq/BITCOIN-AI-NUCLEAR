@@ -36,7 +36,7 @@ data class TradeCalculation(
 object PriceMathEngine {
     fun tickSize(priceDecimals: Int): Double {
         require(priceDecimals in 0..8)
-        return Math.pow(10.0, -priceDecimals)
+        return Math.pow(10.0, -priceDecimals.toDouble())
     }
 
     fun normalize(price: Double, priceDecimals: Int): Double {
