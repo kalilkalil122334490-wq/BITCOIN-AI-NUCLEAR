@@ -93,13 +93,33 @@ if [ -z "$tap_xy" ]; then
   exit 1
 fi
 read -r tap_x tap_y <<< "$tap_xy"
+echo "Trade journal tap coordinates: $tap_x $tap_y" | tee "$DIAG/trade-tap.txt"
 adb_t 20 shell input tap "$tap_x" "$tap_y"
-sleep 5
+sleep 3
+# Capture the post-interaction state before retrying, so a crash or navigation
+# failure is preserved rather than overwritten by a later recovery attempt.
+adb_t 20 shell dumpsys activity activities > "$DIAG/trade-activities.txt" || true
+adb_t 20 exec-out screencap -p > "$DIAG/trade-screen.png" || true
 {
-  echo "Trade journal UI dump"
+  echo "Trade journal UI dump after first tap"
   adb_t 35 shell uiautomator dump --compressed /data/local/tmp/trade-window.xml
   adb_t 20 pull /data/local/tmp/trade-window.xml "$DIAG/trade-window.xml"
 } >> "$DIAG/ui-dump.log" 2>&1
+if ! grep -Fq "الصفقات والتوصيات" "$DIAG/trade-window.xml"; then
+  echo "Retrying trade journal control tap" | tee -a "$DIAG/trade-tap.txt"
+  adb_t 20 shell input tap "$tap_x" "$tap_y"
+  sleep 3
+  {
+    echo "Trade journal UI dump after retry"
+    adb_t 35 shell uiautomator dump --compressed /data/local/tmp/trade-window-retry.xml
+    adb_t 20 pull /data/local/tmp/trade-window-retry.xml "$DIAG/trade-window-retry.xml"
+  } >> "$DIAG/ui-dump.log" 2>&1 || true
+  if [ -s "$DIAG/trade-window-retry.xml" ]; then
+    cp "$DIAG/trade-window-retry.xml" "$DIAG/trade-window.xml"
+  fi
+fi
+adb_t 30 logcat -d -t 8000 > "$DIAG/logcat-post-tap.txt" || true
+adb_t 20 shell dumpsys activity activities > "$DIAG/activities-post-tap.txt" || true
 
 for expected in "الصفقات والتوصيات" "التوصيات المباشرة" "التوصيات المعلقة" "السجل السابق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100" "WAIT"; do
   if ! grep -Fq "$expected" "$DIAG/trade-window.xml"; then
