@@ -266,6 +266,7 @@ private fun BitcoinDashboard() {
                         Text("قرار المحرك", color = Cyan, fontWeight = FontWeight.Bold)
                         Text(data.signal, color = when (data.signal) { "BUY" -> Green; "SELL" -> Red; else -> Color(0xFFFFC66D) }, fontSize = 27.sp, fontWeight = FontWeight.Black)
                         Text("وقت آخر تحليل (تركيا): ${data.updated}", color = Muted, fontSize = 10.sp)
+                         Text("صلاحية التوصية المرجعية: ${validityMinutes(interval)} دقيقة • الإطار: $interval", color = Cyan, fontSize = 10.sp)
                         Text("قوة توافق المؤشرات: ${data.confidence}% • ليست احتمال ربح أو نجاح مضموناً", color = Muted, fontSize = 11.sp)
                         data.entry?.let { Text("منطقة الدخول المرجعية: ${fmt(it)} ${selectedInstrument.quoteCurrency}", color = Color.White, fontSize = 13.sp) }
                         data.stop?.let { Text("وقف الإبطال: ${fmt(it)} ${selectedInstrument.quoteCurrency}", color = Red, fontSize = 13.sp) }
