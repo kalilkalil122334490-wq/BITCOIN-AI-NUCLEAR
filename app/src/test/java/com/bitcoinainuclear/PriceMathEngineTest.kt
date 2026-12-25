@@ -17,6 +17,16 @@ class PriceMathEngineTest {
         assertEquals(0.5, result.lots!!, 0.000001)
     }
 
+    @Test fun fibonacciRetracementConfluenceIsSmallAndTrendAligned() {
+        val geometry = PriceGeometry(0.01, 90.0, 110.0, 100.0,
+            105.28, 102.36, 100.0, 97.64, 94.28, 102.0, 98.0, 2000.0)
+        val bullish = PriceMathEngine.retracementConfluence(100.0, geometry, 4.0, 0.6)
+        val bearish = PriceMathEngine.retracementConfluence(100.0, geometry, 4.0, -0.6)
+        assertTrue(bullish > 0.0 && bullish <= 0.04)
+        assertTrue(bearish < 0.0 && bearish >= -0.04)
+        assertEquals(0.0, PriceMathEngine.retracementConfluence(100.0, geometry, 4.0, 0.05), 0.000001)
+    }
+
     @Test fun rejectsTargetOnWrongSide() {
         val result = PriceMathEngine.calculate(100.0, 98.0, 97.0, 2, null, null, null)
         assertTrue(result.validation.startsWith("مرفوض"))
