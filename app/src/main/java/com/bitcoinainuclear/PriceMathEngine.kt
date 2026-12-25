@@ -67,6 +67,20 @@ object PriceMathEngine {
         )
     }
 
+    /** A small, non-dominant trend-aligned bonus when price revisits a Fibonacci pullback zone. */
+    fun retracementConfluence(price: Double, geometry: PriceGeometry?, atr: Double?, trendScore: Double): Double {
+        if (!price.isFinite() || price <= 0.0 || geometry == null ||
+            atr == null || !atr.isFinite() || atr <= 0.0 ||
+            !trendScore.isFinite() || kotlin.math.abs(trendScore) < 0.15
+        ) return 0.0
+        val tolerance = atr * 0.25
+        val distance = listOf(geometry.fib382, geometry.fib500, geometry.fib618)
+            .minOf { kotlin.math.abs(price - it) }
+        if (distance > tolerance) return 0.0
+        val strength = (1.0 - distance / tolerance).coerceIn(0.0, 1.0)
+        return kotlin.math.sign(trendScore) * 0.04 * strength
+    }
+
     fun calculate(
         entry: Double,
         stop: Double,
