@@ -15,6 +15,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.text.font.FontWeight
@@ -65,6 +66,12 @@ private fun BitcoinDashboard() {
     var liveQuote by remember { mutableStateOf<Pair<Double, String>?>(null) }
     var quoteUpdated by remember { mutableStateOf("") }
     var chartCandles by remember { mutableStateOf<List<Candle>>(emptyList()) }
+    val appContext = LocalContext.current
+    var showTradeDialog by remember { mutableStateOf(false) }
+    var tradeRefreshKey by remember { mutableStateOf(0) }
+    var tradeSnapshots by remember { mutableStateOf<Map<String, MarketSnapshot>>(emptyMap()) }
+    var tradeCapturedAt by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var tradeJournal by remember { mutableStateOf(TradeJournalStore.load(appContext)) }
 
     LaunchedEffect(selectedSymbol) {
         while (true) {
@@ -121,6 +128,29 @@ private fun BitcoinDashboard() {
         }
     }
 
+    LaunchedEffect(showTradeDialog, tradeRefreshKey) {
+        if (showTradeDialog) {
+            while (true) {
+                for (instrument in MarketCatalog.instruments) {
+                    try {
+                        val fresh = withContext(Dispatchers.IO) {
+                            if (instrument.symbol == "BTCUSDT") MarketEngine.load("15m")
+                            else MarketEngine.loadExternal(instrument, "15m")
+                        }
+                        tradeSnapshots = tradeSnapshots + (instrument.symbol to fresh)
+                        tradeCapturedAt = tradeCapturedAt + (instrument.symbol to System.currentTimeMillis())
+                        TradeJournalStore.recordSignal(appContext, fresh, instrument, "15m")
+                        tradeJournal = TradeJournalStore.load(appContext)
+                    } catch (_: Exception) {
+                        tradeSnapshots = tradeSnapshots - instrument.symbol
+                        tradeCapturedAt = tradeCapturedAt - instrument.symbol
+                    }
+                }
+                delay(300_000)
+            }
+        }
+    }
+
     Surface(Modifier.fillMaxSize(), color = Navy) {
         Column(
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
@@ -137,6 +167,9 @@ private fun BitcoinDashboard() {
                         label = { Text(instrument.displayName) }
                     )
                 }
+            }
+            Button(onClick = { showTradeDialog = true; tradeRefreshKey++ }, modifier = Modifier.fillMaxWidth()) {
+                Text("فتح شاشة الصفقات والتوصيات")
             }
             Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -289,6 +322,14 @@ private fun BitcoinDashboard() {
             Text("BITCOIN AI NUCLEAR • إصدار التطوير 0.3", color = Cyan, fontSize = 10.sp)
         }
     }
+    TradeRecommendationsDialog(
+        show = showTradeDialog,
+        snapshots = tradeSnapshots,
+        capturedAt = tradeCapturedAt,
+        journal = tradeJournal,
+        onDismiss = { showTradeDialog = false },
+        onRefresh = { tradeRefreshKey++ }
+    )
 }
 
 
