@@ -121,6 +121,18 @@ fi
 adb_t 30 logcat -d -t 8000 > "$DIAG/logcat-post-tap.txt" || true
 adb_t 20 shell dumpsys activity activities > "$DIAG/activities-post-tap.txt" || true
 
+# The journal is taller than one emulator viewport. Scroll to expose history.
+adb_t 20 shell input swipe 540 1660 540 620 550
+sleep 2
+{
+  echo "Trade journal UI dump after scrolling to history"
+  adb_t 35 shell uiautomator dump --compressed /data/local/tmp/trade-window-scrolled.xml
+  adb_t 20 pull /data/local/tmp/trade-window-scrolled.xml "$DIAG/trade-window-scrolled.xml"
+} >> "$DIAG/ui-dump.log" 2>&1
+if [ -s "$DIAG/trade-window-scrolled.xml" ]; then
+  cp "$DIAG/trade-window-scrolled.xml" "$DIAG/trade-window.xml"
+fi
+
 for expected in "الصفقات والتوصيات" "التوصيات المباشرة" "التوصيات المعلقة" "السجل السابق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100" "WAIT"; do
   if ! grep -Fq "$expected" "$DIAG/trade-window.xml"; then
     echo "Missing expected trade-journal UI text: $expected" | tee "$DIAG/failure.txt"
