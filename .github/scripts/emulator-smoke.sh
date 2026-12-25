@@ -12,8 +12,8 @@ adb shell getprop sys.boot_completed | grep -q "1"
 adb install -r "$APK"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 adb shell am force-stop "$PKG"
-adb shell am start -W -n "$ACTIVITY"
-sleep 20
+adb shell am start -n "$ACTIVITY"
+sleep 25
 
 adb logcat -d -t 2500 > emulator-diagnostics/logcat.txt
 if grep -E "FATAL EXCEPTION|Process: $PKG" emulator-diagnostics/logcat.txt; then
@@ -21,8 +21,8 @@ if grep -E "FATAL EXCEPTION|Process: $PKG" emulator-diagnostics/logcat.txt; then
   exit 1
 fi
 
-adb shell uiautomator dump /sdcard/window.xml
-adb pull /sdcard/window.xml emulator-diagnostics/window.xml
+adb shell uiautomator dump /data/local/tmp/window.xml
+adb pull /data/local/tmp/window.xml emulator-diagnostics/window.xml
 for expected in "BITCOIN AI NUCLEAR" "اختر السوق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100"; do
   if ! grep -Fq "$expected" emulator-diagnostics/window.xml; then
     echo "Missing expected startup UI text: $expected"
