@@ -10,6 +10,7 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
+      # GitHub-hosted Ubuntu images expose the Android SDK here.
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
     steps:
@@ -60,6 +61,7 @@ jobs:
           path: emulator-diagnostics/
           if-no-files-found: ignore
       - name: Upload APK
+        if: success()
         uses: actions/upload-artifact@v4
         with:
           name: BITCOIN-AI-NUCLEAR-debug-apk
