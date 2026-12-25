@@ -34,6 +34,8 @@ private val Cyan = Color(0xFF54D6E8)
 private val Green = Color(0xFF55D6A0)
 private val Red = Color(0xFFFF6B75)
 private val Muted = Color(0xFF9BAAC1)
+private const val DEFAULT_ACCOUNT_BALANCE_USD = 100.0
+private const val DEFAULT_RISK_PERCENT = 1.0
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -68,7 +70,7 @@ private fun BitcoinDashboard() {
         while (true) {
             try {
                 liveQuote = withContext(Dispatchers.IO) {
-                    if (selectedSymbol == "BTCUSDT") MarketEngine.loadLivePrice()
+                    if (selectedSymbol == "BTCUSDT") MarketEngine.loadLivePrice().let { it.first to "LIVE • ${it.second}" }
                     else {
                         val quote = BiquoteMarketData.fetchQuote(MarketCatalog.requireLiveInstrument(selectedSymbol))
                         quote.mid to "${quote.source} • ${quote.symbol}"
@@ -148,7 +150,9 @@ private fun BitcoinDashboard() {
                         Text(selectedInstrument.displayName, fontSize = 18.sp, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.weight(1f))
                         val feedStatus = when {
-                            liveQuote != null -> if (selectedSymbol == "BTCUSDT") "● LIVE — BINANCE" else "● LIVE — BIQUOTE"
+                            liveQuote != null && liveQuote!!.second.startsWith("LIVE") ->
+                                if (selectedSymbol == "BTCUSDT") "● LIVE — BINANCE" else "● LIVE — BIQUOTE"
+                            liveQuote != null -> "● CLOSED — LAST QUOTE"
                             snapshot != null -> "● CACHED ANALYSIS"
                             else -> "● OFFLINE"
                         }
@@ -159,7 +163,8 @@ private fun BitcoinDashboard() {
                         fontSize = 32.sp, color = Color.White, fontWeight = FontWeight.Bold
                     )
                     if (liveQuote != null) {
-                        Text("${liveQuote!!.second}  •  ${quoteUpdated}", color = Green, fontSize = 11.sp)
+                        Text("${liveQuote!!.second}  •  ${quoteUpdated}",
+                            color = if (liveQuote!!.second.startsWith("LIVE")) Green else Color(0xFFFFC66D), fontSize = 11.sp)
                     } else if (snapshot != null) {
                         Text("آخر تحليل: ${snapshot!!.source} • ${snapshot!!.updated} — ليس سعراً حياً", color = Muted, fontSize = 11.sp)
                     }
@@ -302,7 +307,7 @@ private fun TradeMathCalculator(
     val target2 = snapshot?.target2
     val target3 = snapshot?.target3
     val plan = if (snapshot != null && entry != null && stop != null && target2 != null && snapshot.signal in listOf("BUY", "SELL")) {
-        runCatching { PriceMathEngine.calculate(entry, stop, target2, instrument.priceDecimals, null, null, null) }.getOrNull()
+        runCatching { PriceMathEngine.calculate(entry, stop, target2, instrument.priceDecimals, DEFAULT_ACCOUNT_BALANCE_USD, DEFAULT_RISK_PERCENT, null) }.getOrNull()
     } else null
     val orderedTargets = target1 != null && target2 != null && target3 != null &&
         (if (snapshot?.signal == "BUY") stop!! < entry!! && entry < target1 && target1 < target2 && target2 < target3
@@ -326,6 +331,8 @@ private fun TradeMathCalculator(
                     Text("الدخول: ${priceText(entry)}    وقف الخسارة: ${priceText(stop)}", color = Color.White, fontSize = 12.sp)
                     Text("TP1: ${priceText(target1)}    TP2: ${priceText(target2)}    TP3: ${priceText(target3)}", color = Green, fontSize = 12.sp)
                     Text("مسافة الوقف: ${String.format(Locale.US, "%.${instrument.priceDecimals}f", plan!!.stopDistance)} • الحركات: ${String.format(Locale.US, "%.1f", plan.stopTicks)} • العائد/المخاطرة إلى TP2: 1:${String.format(Locale.US, "%.2f", plan.rewardRisk ?: 0.0)}", color = Cyan, fontSize = 11.sp)
+                    Text("رصيد التحليل الافتراضي: 100.00 USD • المخاطرة الافتراضية: 1% = ${String.format(Locale.US, "%.2f", plan.riskCash ?: 0.0)} USD", color = Cyan, fontSize = 11.sp)
+                    Text("حجم اللوت لا يظهر قبل التحقق من مواصفات العقد الدقيقة للسوق لدى الوسيط.", color = Muted, fontSize = 10.sp)
                     Text("الخروج: تخفيف جزئي عند TP1 وTP2، وإغلاق المتبقي عند TP3؛ تُلغى الخطة إذا تحقق الوقف أو شرط الإبطال.", color = Color.LightGray, fontSize = 10.sp)
                 } else {
                     Text("لا توجد خطة دخول صالحة الآن. ستظهر المستويات فقط بعد توصية مكتملة وصحيحة.", color = Color(0xFFFFC66D), fontSize = 11.sp)
@@ -343,7 +350,7 @@ private fun TradeMathCalculator(
                 Text("الدعم: ${priceText(frame.support)} • المقاومة: ${priceText(frame.resistance)} • ATR: ${priceText(frame.atr)}", color = Color.LightGray, fontSize = 11.sp)
                 Text("RSI: ${frame.rsi?.let { String.format(Locale.US, "%.1f", it) } ?: "—"} • ADX: ${frame.adx?.let { String.format(Locale.US, "%.1f", it) } ?: "—"} • اتجاه: ${frame.trend}", color = Color.LightGray, fontSize = 11.sp)
             }
-            Text("حجم اللوت ومبلغ المخاطرة النقدي لا يُقدّران دون رصيد الحساب ومواصفات العقد الدقيقة للوسيط؛ لن يفترض التطبيق قيماً غير معروفة.", color = Muted, fontSize = 10.sp)
+            Text("رصيد التحليل الافتراضي ثابت على 100 USD. لا ينفذ التطبيق أوامر لدى الوسيط.", color = Muted, fontSize = 10.sp)
         }
     }
 }
