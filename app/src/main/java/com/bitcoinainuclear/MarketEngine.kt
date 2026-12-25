@@ -174,6 +174,9 @@ object MarketEngine {
             ?: throw IllegalStateException("تعذر تحليل إطار $interval")
         // Fetch the quote only after all seven candle requests to keep entry and stop references fresh.
         val quote = BiquoteMarketData.fetchQuote(instrument)
+        check(quote.isLive) {
+            "السوق مغلق أو السعر غير حي لـ ${instrument.displayName}؛ يتم عرض آخر سعر فقط ولا تصدر توصية حتى عودة التداول"
+        }
         val scores = frames.map { it.score }.filter { it != 0.0 }
         val aligned = if (scores.isEmpty()) 0.0 else scores.average()
         var score = selectedFrame.score * 0.65 + aligned * 0.35
