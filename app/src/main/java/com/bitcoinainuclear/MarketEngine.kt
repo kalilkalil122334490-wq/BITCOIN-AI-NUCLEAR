@@ -45,6 +45,7 @@ data class MarketSnapshot(
     val stop: Double?,
     val target1: Double?,
     val target2: Double?,
+    val target3: Double?,
     val reasons: List<String>,
     val warnings: List<String>
 )
@@ -120,11 +121,16 @@ object MarketEngine {
             "SELL" -> price - atr * 2.5
             else -> null
         }
+        val target3 = when (signal) {
+            "BUY" -> price + atr * 3.6
+            "SELL" -> price - atr * 3.6
+            else -> null
+        }
         if (signal == "WAIT") evidence.add("الأدلة غير كافية أو متعارضة؛ لا توجد صفقة")
         return MarketSnapshot(
             price, source,
             turkeyTimestamp(),
-            selected, frames, book, flow, signal, confidence, outlook, entry, stop, target1, target2,
+            selected, frames, book, flow, signal, confidence, outlook, entry, stop, target1, target2, target3,
             evidence, warnings.distinct()
         )
     }
@@ -187,6 +193,11 @@ object MarketEngine {
             "SELL" -> quote.mid - atr * stopMultiple * 1.7
             else -> null
         }
+        val target3 = when (signal) {
+            "BUY" -> quote.mid + atr * stopMultiple * 2.4
+            "SELL" -> quote.mid - atr * stopMultiple * 2.4
+            else -> null
+        }
         val reasons = mutableListOf(
             "مصدر السعر والشموع: ${quote.source}",
             "اتجاه الإطار المحدد: ${selectedFrame.trend}",
@@ -197,7 +208,7 @@ object MarketEngine {
         return MarketSnapshot(
             quote.mid, quote.source,
             turkeyTimestamp(quote.timestampMillis),
-            selected, frames, null, null, signal, confidence, outlook, entry, stop, target1, target2,
+            selected, frames, null, null, signal, confidence, outlook, entry, stop, target1, target2, target3,
             reasons, warnings.distinct()
         )
     }
