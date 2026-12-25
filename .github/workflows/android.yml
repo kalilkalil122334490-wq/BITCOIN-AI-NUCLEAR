@@ -60,6 +60,10 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Install emulator host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpulse0
       - name: Configure Android emulator SDK
         shell: bash
         run: |
