@@ -63,4 +63,29 @@ for expected in "اختر السوق" "Bitcoin / USDT" "US Wall St 30" "US Nas 1
   fi
 done
 
+# Exercise the independent trades/recommendations screen, not just the dashboard.
+# The CI emulator is configured at 1080x1920; tap the center of its visible
+# dashboard action and capture a second hierarchy for the trade journal.
+adb shell input tap 540 302
+sleep 5
+{
+  echo "Trade journal UI dump"
+  timeout 30s adb shell uiautomator dump --compressed /data/local/tmp/trade-window.xml
+  timeout 15s adb pull /data/local/tmp/trade-window.xml "$DIAG/trade-window.xml"
+} >> "$DIAG/ui-dump.log" 2>&1
+
+for expected in "الصفقات والتوصيات" "التوصيات المباشرة" "التوصيات المعلقة" "السجل السابق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100" "WAIT"; do
+  if ! grep -Fq "$expected" "$DIAG/trade-window.xml"; then
+    echo "Missing expected trade-journal UI text: $expected" | tee "$DIAG/failure.txt"
+    cat "$DIAG/trade-window.xml" || true
+    exit 1
+  fi
+done
+
+adb logcat -d -t 6000 > "$DIAG/logcat.txt"
+if grep -E "FATAL EXCEPTION.*$PKG|Process: $PKG" "$DIAG/logcat.txt"; then
+  echo "App process crash detected during trade journal UI test" | tee "$DIAG/failure.txt"
+  exit 1
+fi
+
 echo "EMULATOR_SMOKE_TEST_PASSED"
