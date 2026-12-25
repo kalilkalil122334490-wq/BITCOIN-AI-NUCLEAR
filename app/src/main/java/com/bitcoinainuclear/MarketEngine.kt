@@ -59,7 +59,7 @@ object MarketEngine {
 
     val intervals = listOf("1m", "5m", "15m", "30m", "1h", "4h", "1d")
 
-    fun load(interval: String): MarketSnapshot {
+    fun load(interval: String, recentStopLossStreak: Int = 0): MarketSnapshot {
         val warnings = mutableListOf<String>()
         val selected = fetchCandles(interval)
         if (selected.size < 60) throw IllegalStateException("بيانات الشموع غير كافية")
@@ -103,10 +103,12 @@ object MarketEngine {
         // A detected high-volume false breakout blocks entry even when indicator consensus is strong.
         val gatedSignal = evaluateSignalGate(
             frames.map { SignalFrameState(it.interval, it.score) },
-            intervals, interval, selectedFrame.score, selectedFrame.adx, score
+            intervals, interval, selectedFrame.score, selectedFrame.adx, score,
+            0.48 + recentStopLossStreak.coerceIn(0, 3) * 0.05
         )
         val signal = if (selectedFrame.breakoutWarning != null) "WAIT" else gatedSignal
-        if (selectedFrame.breakoutWarning != null) evidence.add("تم تعليق الأمر بسبب تحذير مصيدة اختراق على الإطار المحدد")
+        if (selectedFrame.breakoutWarning != null) evidence.add("تم تعليق التوصية بسبب تحذير مصيدة اختراق على الإطار المحدد")
+        if (recentStopLossStreak > 0) evidence.add("سجل هذا السوق يتضمن ${recentStopLossStreak} وقف خسارة متتالية؛ رُفعت عتبة التأكيد لتجنب تكرار النمط")
         // This is an evidence-strength score, not a statistically calibrated win probability.
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
         val outlook = buildPredictiveOutlook(selected, selectedFrame, frames, book, flow, price)
@@ -151,7 +153,7 @@ object MarketEngine {
      * Analyze a non-Binance CFD using only its own provider quote and candles.
      * Order-book and aggressor-flow fields remain unavailable for this feed.
      */
-    fun loadExternal(instrument: MarketInstrument, interval: String): MarketSnapshot {
+    fun loadExternal(instrument: MarketInstrument, interval: String, recentStopLossStreak: Int = 0): MarketSnapshot {
         require(instrument.isLiveEnabled && instrument.candidateProvider == "biquote")
         require(interval in intervals)
         val warnings = mutableListOf<String>(
@@ -185,7 +187,8 @@ object MarketEngine {
         score += geometryBonus
         val gatedSignal = evaluateSignalGate(
             frames.map { SignalFrameState(it.interval, it.score) },
-            intervals, interval, selectedFrame.score, selectedFrame.adx, score
+            intervals, interval, selectedFrame.score, selectedFrame.adx, score,
+            0.48 + recentStopLossStreak.coerceIn(0, 3) * 0.05
         )
         val signal = if (selectedFrame.breakoutWarning != null) "WAIT" else gatedSignal
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
