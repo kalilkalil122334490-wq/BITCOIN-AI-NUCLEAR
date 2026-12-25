@@ -148,6 +148,7 @@ class BitcoinSignalWorker(
                     }
                 }
                 TradeJournalStore.recordSignal(applicationContext, snapshot, instrument, "15m")
+                TradeJournalStore.evaluateOutcome(applicationContext, instrument, snapshot.price)
                 val key = "last_signal_${instrument.symbol}"
                 val previous = preferences.getString(key, "WAIT") ?: "WAIT"
                 if ((snapshot.signal == "BUY" || snapshot.signal == "SELL") && snapshot.signal != previous) {
