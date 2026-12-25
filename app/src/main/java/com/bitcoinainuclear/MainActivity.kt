@@ -113,6 +113,7 @@ private fun BitcoinDashboard() {
             if (event != null) {
                 journalStore.save(updated)
                 journalStore.appendEvent(event)
+                SignalNotifications.showTradeEvent(context, event, updated)
             }
         }
     }
