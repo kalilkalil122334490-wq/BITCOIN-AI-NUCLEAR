@@ -372,6 +372,9 @@ private fun TradeMathCalculator(
                 Text("اتجاه التحليل: ${when(snapshot.signal) { "BUY" -> "شراء BUY"; "SELL" -> "بيع SELL"; else -> "انتظار WAIT" }}",
                     color = when(snapshot.signal) { "BUY" -> Green; "SELL" -> Red; else -> Color(0xFFFFC66D) }, fontWeight = FontWeight.Bold)
                 Text("السعر المرجعي: ${priceText(referencePrice ?: snapshot.price)} • مصدر: ${snapshot.source}", color = Color.White, fontSize = 11.sp)
+                snapshot.warnings.filter { it.contains("الحد الأدنى لعقد الوسيط") }.forEach {
+                    Text("تنبيه إدارة المخاطر: $it", color = Color(0xFFFFC66D), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
                 if (validPlan) {
                     Text("خطة الصفقة المحسوبة تلقائياً", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                     Text("الدخول: ${priceText(entry)}    وقف الخسارة: ${priceText(stop)}", color = Color.White, fontSize = 12.sp)
