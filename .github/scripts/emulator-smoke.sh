@@ -28,8 +28,8 @@ dump_ok=0
 for attempt in 1 2 3 4 5; do
   {
     echo "UI dump attempt $attempt"
-    adb shell uiautomator dump --compressed /data/local/tmp/window.xml
-    adb pull /data/local/tmp/window.xml "$DIAG/window.xml"
+    timeout 25s adb shell uiautomator dump --compressed /data/local/tmp/window.xml
+    timeout 15s adb pull /data/local/tmp/window.xml "$DIAG/window.xml"
   } >> "$DIAG/ui-dump.log" 2>&1 || true
   if [ -s "$DIAG/window.xml" ]; then
     dump_ok=1
