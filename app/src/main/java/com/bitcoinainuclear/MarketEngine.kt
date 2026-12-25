@@ -107,28 +107,32 @@ object MarketEngine {
         val atr = selectedFrame.atr?.takeIf { it.isFinite() && it > 0.0 }
             ?: (price * 0.005).takeIf { it.isFinite() && it > 0.0 }
             ?: throw IllegalStateException("ATR غير صالح؛ تم إيقاف التوصية")
-        val entry = if (signal == "WAIT") null else price
+        val entry = if (signal == "WAIT") null else PriceMathEngine.normalize(price, 2)
         val stop = when (signal) {
             "BUY" -> price - atr * 1.5
             "SELL" -> price + atr * 1.5
             else -> null
-        }
+        }?.let { PriceMathEngine.normalize(it, 2) }
         val target1 = when (signal) {
             "BUY" -> price + atr * 1.5
             "SELL" -> price - atr * 1.5
             else -> null
-        }
+        }?.let { PriceMathEngine.normalize(it, 2) }
         val target2 = when (signal) {
             "BUY" -> price + atr * 2.5
             "SELL" -> price - atr * 2.5
             else -> null
-        }
+        }?.let { PriceMathEngine.normalize(it, 2) }
         val target3 = when (signal) {
             "BUY" -> price + atr * 3.6
             "SELL" -> price - atr * 3.6
             else -> null
-        }
-        if (signal == "WAIT") evidence.add("الأدلة غير كافية أو متعارضة؛ لا توجد صفقة")
+        }?.let { PriceMathEngine.normalize(it, 2) }
+        if (signal != "WAIT") {
+            val planCheck = PriceMathEngine.calculate(entry!!, stop!!, target2, 2, null, null, null)
+            check(!planCheck.validation.startsWith("مرفوض")) { planCheck.validation }
+            evidence.add("هندسة السعر: ${String.format(Locale.US, "%.2f", planCheck.stopTicks)} حركة وقف • R:R إلى TP2 = ${String.format(Locale.US, "%.2f", planCheck.rewardRisk ?: 0.0)}")
+        } else evidence.add("الأدلة غير كافية أو متعارضة؛ لا توجد صفقة")
         return MarketSnapshot(
             price, source,
             turkeyTimestamp(),
@@ -180,28 +184,36 @@ object MarketEngine {
             MarketAssetClass.ENERGY_CFD -> 2.2
             else -> 1.8
         }
-        val entry = if (signal == "WAIT") null else quote.mid
+        val decimals = instrument.priceDecimals
+        val entry = if (signal == "WAIT") null else PriceMathEngine.normalize(quote.mid, decimals)
         val stop = when (signal) {
             "BUY" -> quote.mid - atr * stopMultiple
             "SELL" -> quote.mid + atr * stopMultiple
             else -> null
-        }
+        }?.let { PriceMathEngine.normalize(it, decimals) }
         val target1 = when (signal) {
             "BUY" -> quote.mid + atr * stopMultiple
             "SELL" -> quote.mid - atr * stopMultiple
             else -> null
-        }
+        }?.let { PriceMathEngine.normalize(it, decimals) }
         val target2 = when (signal) {
             "BUY" -> quote.mid + atr * stopMultiple * 1.7
             "SELL" -> quote.mid - atr * stopMultiple * 1.7
             else -> null
-        }
+        }?.let { PriceMathEngine.normalize(it, decimals) }
         val target3 = when (signal) {
             "BUY" -> quote.mid + atr * stopMultiple * 2.4
             "SELL" -> quote.mid - atr * stopMultiple * 2.4
             else -> null
+        }?.let { PriceMathEngine.normalize(it, decimals) }
+        val mathCheck = if (signal != "WAIT")
+            PriceMathEngine.calculate(entry!!, stop!!, target2, decimals, null, null, null) else null
+        check(mathCheck == null || !mathCheck.validation.startsWith("مرفوض")) {
+            mathCheck?.validation ?: "خطة غير صالحة"
         }
-        val reasons = mutableListOf(
+        val reasons = mutableListOf<String>().apply {
+            mathCheck?.let { add("هندسة السعر: ${String.format(Locale.US, "%.1f", it.stopTicks)} حركة وقف • R:R إلى TP2 = ${String.format(Locale.US, "%.2f", it.rewardRisk ?: 0.0)}") }
+        } + mutableListOf(
             "مصدر السعر والشموع: ${quote.source}",
             "اتجاه الإطار المحدد: ${selectedFrame.trend}",
             "توافق الأطر المتاحة: ${frames.size}/${intervals.size} — لا تصدر إشارة قبل اكتمالها كلها"
