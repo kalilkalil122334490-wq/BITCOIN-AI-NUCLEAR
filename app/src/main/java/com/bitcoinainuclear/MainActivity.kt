@@ -493,6 +493,7 @@ private fun PriceChart(candles: List<Candle>, frame: FrameAnalysis?, snapshot: M
             drawTradeLevel(snapshot.stop, Red, 2f)
             drawTradeLevel(snapshot.target1, Green, 1.5f)
             drawTradeLevel(snapshot.target2, Green.copy(alpha = 0.65f), 1.2f)
+            drawTradeLevel(snapshot.target3, Green.copy(alpha = 0.40f), 1.0f)
 
             // Live pattern overlays: each detected formation is drawn directly over its candle pivots.
             detectedPatterns.forEach { pattern ->
