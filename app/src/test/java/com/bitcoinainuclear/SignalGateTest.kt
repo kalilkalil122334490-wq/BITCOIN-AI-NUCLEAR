@@ -82,6 +82,16 @@ class SignalGateTest {
     }
 
     @Test
+    fun recentStopLossesRaiseTheConfirmationThreshold() {
+        val states = frames(mapOf(
+            "1m" to 0.35, "5m" to 0.40, "15m" to 0.50,
+            "30m" to 0.25, "1h" to 0.30, "4h" to 0.45, "1d" to 0.40
+        ))
+        assertEquals("BUY", evaluateSignalGate(states, required, "15m", 0.50, 22.0, 0.62))
+        assertEquals("WAIT", evaluateSignalGate(states, required, "15m", 0.50, 22.0, 0.55, 0.58))
+    }
+
+    @Test
     fun sellRequiresFiveFramesAndBothHigherFrames() {
         val states = frames(mapOf(
             "1m" to -0.35, "5m" to -0.40, "15m" to -0.50,
