@@ -1,7 +1,7 @@
 name: Android CI
 on:
   push:
-    branches: [ main ]
+    branches: [ main, feature/strategy-and-trade-management ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -9,6 +9,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     env:
       ANDROID_HOME: /usr/local/lib/android/sdk
       ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
@@ -39,19 +40,84 @@ jobs:
         run: gradle testDebugUnitTest
       - name: Build debug APK
         run: gradle assembleDebug
-      - name: Install and launch on Android emulator
-        timeout-minutes: 12
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-          ANDROID_EMULATOR_WAIT_TIME_BEFORE_KILL: "5"
+      - name: Upload APK candidate
+        uses: actions/upload-artifact@v4
         with:
-          api-level: 35
-          arch: x86_64
-          profile: pixel_2
-          emulator-boot-timeout: 300
-          disable-animations: true
-          script: bash .github/scripts/emulator-smoke.sh
+          name: BITCOIN-AI-NUCLEAR-debug-apk-candidate
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+
+  emulator-smoke:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      ANDROID_HOME: /usr/local/lib/android/sdk
+      ANDROID_SDK_ROOT: /usr/local/lib/android/sdk
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install emulator host dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libpulse0
+      - name: Configure Android emulator SDK
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            echo "Android sdkmanager not found at $SDKMANAGER"
+            find "$ANDROID_HOME" -type f -name sdkmanager -print || true
+            exit 1
+          fi
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/emulator" >> "$GITHUB_PATH"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-35" "emulator" "system-images;android-35;google_apis;x86_64"
+      - uses: actions/download-artifact@v4
+        with:
+          name: BITCOIN-AI-NUCLEAR-debug-apk-candidate
+          path: app/build/outputs/apk/debug
+      - name: Create and boot Android emulator
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          mkdir -p emulator-diagnostics
+          trap 'status=$?; echo "Emulator boot failed (exit $status); diagnostics:"; adb devices -l || true; tail -n 200 emulator-diagnostics/emulator.log || true; exit "$status"' ERR
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          printf 'no\n' | avdmanager create avd --force --name ci-api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2" --path "$ANDROID_AVD_HOME/ci-api35.avd"
+          echo "Created AVD files:"
+          ls -la "$ANDROID_AVD_HOME"
+          test -s "$ANDROID_AVD_HOME/ci-api35.ini"
+          emulator -list-avds | tee emulator-diagnostics/available-avds.txt
+          grep -Fxq "ci-api35" emulator-diagnostics/available-avds.txt
+          emulator -version
+          echo "Checking KVM device permissions:"
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::This runner has no /dev/kvm device; x86_64 emulator cannot boot without hardware acceleration."
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          nohup emulator -avd ci-api35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel auto > emulator-diagnostics/emulator.log 2>&1 &
+          echo $! > emulator-diagnostics/emulator.pid
+          adb start-server
+          timeout 90s adb wait-for-device
+          timeout 420s bash -c 'until [ "$(timeout 8s adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 3; done'
+          adb shell settings put global window_animation_scale 0
+          adb shell settings put global transition_animation_scale 0
+          adb shell settings put global animator_duration_scale 0
+      - name: Install, launch and verify app UI
+        timeout-minutes: 10
+        shell: bash
+        run: bash .github/scripts/emulator-smoke.sh
       - name: Upload emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4
@@ -59,8 +125,3 @@ jobs:
           name: BITCOIN-AI-NUCLEAR-emulator-diagnostics
           path: emulator-diagnostics/
           if-no-files-found: ignore
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: BITCOIN-AI-NUCLEAR-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk

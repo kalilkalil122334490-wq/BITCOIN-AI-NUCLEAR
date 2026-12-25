@@ -54,6 +54,37 @@ object SignalNotifications {
         Build.VERSION.SDK_INT < 33 ||
             context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
 
+    fun showTradeEvent(context: Context, event: TradeEvent, plan: TradePlan) {
+        if (!hasPermission(context)) return
+        val title = when (event.status) {
+            TradeStatus.TARGET_1 -> "تحقق الهدف الأول — ${event.market}"
+            TradeStatus.TARGET_2 -> "تحقق الهدف الثاني — ${event.market}"
+            TradeStatus.CLOSED_TARGET_3 -> "إغلاق على الهدف الثالث — ${event.market}"
+            TradeStatus.CLOSED_STOP -> "تنبيه وقف الخسارة — ${event.market}"
+            TradeStatus.EXPIRED -> "انتهت صلاحية الصفقة — ${event.market}"
+            TradeStatus.INVALIDATED, TradeStatus.CANCELLED -> "إلغاء فرصة — ${event.market}"
+            TradeStatus.ACTIVE -> "تفعيل صفقة — ${event.market}"
+            TradeStatus.PENDING -> "فرصة معلقة — ${event.market}"
+        }
+        val body = "${event.message} • ${plan.side.name} • دخول ${plan.entry} • وقف ${plan.stop} • TP1 ${plan.target1} • TP2 ${plan.target2} • TP3 ${plan.target3}"
+        val openApp = PendingIntent.getActivity(
+            context, plan.id.hashCode(),
+            Intent(context, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = Notification.Builder(context, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(Notification.BigTextStyle().bigText(body))
+            .setContentIntent(openApp)
+            .setAutoCancel(true)
+            .setCategory(Notification.CATEGORY_RECOMMENDATION)
+            .build()
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        manager.notify(5000 + (plan.id + event.status.name).hashCode().and(0x7fffffff) % 10000, notification)
+    }
+
     fun show(context: Context, snapshot: MarketSnapshot, instrument: MarketInstrument) {
         if (!hasPermission(context)) return
         if (snapshot.signal != "BUY" && snapshot.signal != "SELL") return
