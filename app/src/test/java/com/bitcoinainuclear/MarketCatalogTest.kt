@@ -9,7 +9,10 @@ class MarketCatalogTest {
     fun keepsTheThreeRequestedMarketsSeparate() {
         assertEquals(listOf("BTCUSDT", "US30USD", "NAS100USD"), MarketCatalog.instruments.map { it.symbol })
         assertEquals("US30_X10", MarketCatalog.find("US30USD")?.candidateSymbol)
+        assertEquals("US30", MarketCatalog.find("US30USD")?.brokerSymbol)
         assertEquals("USTEC", MarketCatalog.find("NAS100USD")?.candidateSymbol)
+        assertEquals("US100", MarketCatalog.find("NAS100USD")?.brokerSymbol)
+        assertEquals("BTCUSD", MarketCatalog.find("BTCUSDT")?.brokerSymbol)
     }
 
     @Test
