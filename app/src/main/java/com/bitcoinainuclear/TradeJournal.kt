@@ -144,6 +144,21 @@ fun TradeRecommendationsDialog(
                                 Text("الدخول: ${p(s.entry)} • الوقف: ${p(s.stop)}", color = Color.White, fontSize = 11.sp)
                                 Text("TP1: ${p(s.target1)} • TP2: ${p(s.target2)} • TP3: ${p(s.target3)}", color = Color(0xFF55D6A0), fontSize = 11.sp)
                                 Text("وقت الإشارة: ${turkeyTime(captured)} • الصلاحية: ${minutes} دقيقة", color = Color.LightGray, fontSize = 10.sp)
+                                val sizing = runCatching {
+                                    PriceMathEngine.calculate(s.entry!!, s.stop!!, s.target2, instrument.priceDecimals, 100.0, 1.0, instrument.contractUnitsPerLot)
+                                }.getOrNull()
+                                val rawLots = sizing?.lots
+                                val step = instrument.lotStep
+                                val roundedLots = if (rawLots != null && step != null && step > 0.0) kotlin.math.floor(rawLots / step + 1e-9) * step else null
+                                Text("المخاطرة النقدية المرجعية: ${String.format(Locale.US, "%.2f", sizing?.riskCash ?: 1.0)} من رصيد 100 USD",
+                                    color = Color(0xFF54D6E8), fontSize = 10.sp)
+                                when {
+                                    roundedLots == null -> Text("حجم العقد غير محدد.", color = Color(0xFF9BAAC1), fontSize = 10.sp)
+                                    instrument.minLot != null && roundedLots < instrument.minLot ->
+                                        Text("الحجم أقل من الحد الأدنى ${instrument.minLot} lot؛ لا تعتمد كمية تنفيذ.", color = Color(0xFFFFC66D), fontSize = 10.sp)
+                                    else -> Text("حجم اللوت الاسترشادي: ${String.format(Locale.US, "%.2f", roundedLots.coerceAtMost(instrument.maxLot ?: roundedLots))}",
+                                        color = Color(0xFF54D6E8), fontSize = 10.sp)
+                                }
                                 Text("الوقت المتبقي: ${remaining / 60_000L}:${String.format(Locale.US, "%02d", (remaining % 60_000L) / 1_000L)}",
                                     color = Color(0xFF54D6E8), fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             } else {
