@@ -82,10 +82,12 @@ jobs:
       - name: Create and boot Android emulator
         shell: bash
         run: |
-          set -euo pipefail
+          set -Eeuo pipefail
           mkdir -p emulator-diagnostics
+          trap 'status=$?; echo "Emulator boot failed (exit $status); diagnostics:"; adb devices -l || true; tail -n 200 emulator-diagnostics/emulator.log || true; exit "$status"' ERR
           echo "no" | avdmanager create avd --force --name ci-api35 --package "system-images;android-35;google_apis;x86_64" --device "pixel_2"
-          nohup emulator -avd ci-api35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel off > emulator-diagnostics/emulator.log 2>&1 &
+          emulator -version
+          nohup emulator -avd ci-api35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel auto > emulator-diagnostics/emulator.log 2>&1 &
           echo $! > emulator-diagnostics/emulator.pid
           adb start-server
           timeout 90s adb wait-for-device
