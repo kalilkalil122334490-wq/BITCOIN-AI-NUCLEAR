@@ -34,7 +34,8 @@ internal fun evaluateSignalGate(
     selectedInterval: String,
     selectedScore: Double,
     selectedAdx: Double?,
-    combinedScore: Double
+    combinedScore: Double,
+    minimumCombinedScore: Double = 0.48
 ): String {
     val byInterval = frames.associateBy { it.interval }
     if (selectedInterval !in byInterval) return "WAIT"
@@ -42,9 +43,9 @@ internal fun evaluateSignalGate(
 
     return when {
         evaluateMultiTimeframeConsensus(frames, requiredIntervals) == "BULLISH" &&
-            selectedScore >= 0.18 && combinedScore >= 0.48 -> "BUY"
+            selectedScore >= 0.18 && combinedScore >= minimumCombinedScore -> "BUY"
         evaluateMultiTimeframeConsensus(frames, requiredIntervals) == "BEARISH" &&
-            selectedScore <= -0.18 && combinedScore <= -0.48 -> "SELL"
+            selectedScore <= -0.18 && combinedScore <= -minimumCombinedScore -> "SELL"
         else -> "WAIT"
     }
 }
