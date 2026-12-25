@@ -57,7 +57,20 @@ object SignalNotifications {
     fun show(context: Context, snapshot: MarketSnapshot, instrument: MarketInstrument) {
         if (!hasPermission(context)) return
         if (snapshot.signal != "BUY" && snapshot.signal != "SELL") return
-
+        val entry = snapshot.entry?.takeIf { it.isFinite() } ?: return
+        val stop = snapshot.stop?.takeIf { it.isFinite() } ?: return
+        val target1 = snapshot.target1?.takeIf { it.isFinite() } ?: return
+        val target2 = snapshot.target2?.takeIf { it.isFinite() } ?: return
+        val target3 = snapshot.target3?.takeIf { it.isFinite() } ?: return
+        val ordered = if (snapshot.signal == "BUY") {
+            stop < entry && entry < target1 && target1 < target2 && target2 < target3
+        } else {
+            stop > entry && entry > target1 && target1 > target2 && target2 > target3
+        }
+        if (!ordered) return
+        val risk = kotlin.math.abs(entry - stop)
+        val reward = kotlin.math.abs(target2 - entry)
+        if (risk <= 0.0 || !risk.isFinite() || !reward.isFinite()) return
         val side = if (snapshot.signal == "BUY") "شراء" else "بيع"
         val title = "إشارة $side مؤكدة — ${instrument.displayName}"
         fun price(value: Double): String =
