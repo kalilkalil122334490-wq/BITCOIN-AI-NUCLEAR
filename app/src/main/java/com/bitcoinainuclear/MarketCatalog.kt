@@ -61,19 +61,6 @@ object MarketCatalog {
             providerNote = "Independent indicative USTEC index feed; not a JustMarkets executable quote",
             session = "Weekday extended"
         ),
-        MarketInstrument(
-            symbol = "USOILSPOT",
-            displayName = "WTI Oil Spot",
-            assetClass = MarketAssetClass.ENERGY_CFD,
-            quoteCurrency = "USD",
-            priceDecimals = 2,
-            feed = MarketFeed.BIQUOTE_MT5,
-            feedSymbol = "USOIL",
-            candidateProvider = "biquote",
-            candidateSymbol = "USOIL",
-            providerNote = "Independent indicative USOIL feed; not a JustMarkets executable quote",
-            session = "Weekday extended"
-        )
     )
 
     fun find(symbol: String): MarketInstrument? =
