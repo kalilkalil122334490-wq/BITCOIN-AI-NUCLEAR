@@ -20,7 +20,9 @@ import java.util.Locale
 fun TradeJournalScreen(store: TradeJournalStore, onBack: () -> Unit) {
     var plans by remember { mutableStateOf(store.plans()) }
     var events by remember { mutableStateOf(store.events()) }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(store) { while (true) { delay(3_000); plans = store.plans(); events = store.events() } }
+    LaunchedEffect(Unit) { while (true) { delay(1_000); nowMillis = System.currentTimeMillis() } }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text("الصفقات والتوصيات", color = Color(0xFF54D6E8), fontSize = 21.sp, fontWeight = FontWeight.Black)
@@ -30,9 +32,9 @@ fun TradeJournalScreen(store: TradeJournalStore, onBack: () -> Unit) {
         val active = plans.filter { it.status in setOf(TradeStatus.ACTIVE, TradeStatus.TARGET_1, TradeStatus.TARGET_2) }
         val pending = plans.filter { it.status == TradeStatus.PENDING }
         val history = plans.filter { it.status !in setOf(TradeStatus.ACTIVE, TradeStatus.TARGET_1, TradeStatus.TARGET_2, TradeStatus.PENDING) }
-        section("التوصيات المباشرة (${active.size})", active)
-        section("التوصيات المعلقة (${pending.size})", pending)
-        section("السجل السابق (${history.size})", history)
+        section("التوصيات المباشرة (${active.size})", active, nowMillis)
+        section("التوصيات المعلقة (${pending.size})", pending, nowMillis)
+        section("السجل السابق (${history.size})", history, nowMillis)
         Text("آخر أحداث الصفقات", color = Color(0xFF54D6E8), fontWeight = FontWeight.Bold)
         if (events.isEmpty()) Text("لا توجد أحداث مسجلة بعد.", color = Color(0xFF9BAAC1), fontSize = 12.sp)
         events.takeLast(30).asReversed().forEach { event ->
@@ -48,7 +50,7 @@ fun TradeJournalScreen(store: TradeJournalStore, onBack: () -> Unit) {
 }
 
 @Composable
-private fun section(title: String, items: List<TradePlan>) {
+private fun section(title: String, items: List<TradePlan>, nowMillis: Long) {
     Text(title, color = Color(0xFF54D6E8), fontWeight = FontWeight.Bold)
     if (items.isEmpty()) Text("لا توجد توصيات في هذا القسم حالياً.", color = Color(0xFF9BAAC1), fontSize = 12.sp)
     else items.sortedByDescending { it.createdAtMillis }.forEach { plan ->
@@ -57,7 +59,8 @@ private fun section(title: String, items: List<TradePlan>) {
                 Text("${plan.market} • ${plan.side.name} • ${plan.status.name}", color = if (plan.side == TradeSide.BUY) Color(0xFF55D6A0) else Color(0xFFFF6B75), fontWeight = FontWeight.Bold)
                 Text("الدخول: ${price(plan.entry)}  |  الوقف: ${price(plan.stop)}", color = Color.White, fontSize = 12.sp)
                 Text("TP1: ${price(plan.target1)}  |  TP2: ${price(plan.target2)}  |  TP3: ${price(plan.target3)}", color = Color(0xFF55D6A0), fontSize = 12.sp)
-                Text("وقت الإنشاء: ${turkeyTime(plan.createdAtMillis)} • الصلاحية: ${turkeyTime(plan.expiresAtMillis)}", color = Color(0xFF9BAAC1), fontSize = 10.sp)
+                Text("وقت الإشارة: ${turkeyTime(plan.createdAtMillis)} • الانتهاء: ${turkeyTime(plan.expiresAtMillis)}", color = Color(0xFF9BAAC1), fontSize = 10.sp)
+                if (plan.status in setOf(TradeStatus.ACTIVE, TradeStatus.TARGET_1, TradeStatus.TARGET_2, TradeStatus.PENDING)) Text("الوقت المتبقي: ${countdown(plan.expiresAtMillis - nowMillis)}", color = Color(0xFFFFC66D), fontSize = 11.sp, fontWeight = FontWeight.Bold)
                 if (plan.notes.isNotEmpty()) Text(plan.notes.take(3).joinToString(" • "), color = Color.LightGray, fontSize = 10.sp)
             }
         }
@@ -66,3 +69,5 @@ private fun section(title: String, items: List<TradePlan>) {
 
 private fun price(value: Double): String = String.format(Locale.US, "%,.2f", value)
 private fun turkeyTime(value: Long): String = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US).apply { timeZone = TimeZone.getTimeZone("Europe/Istanbul") }.format(Date(value))
+
+private fun countdown(value: Long): String { val seconds = (value / 1000L).coerceAtLeast(0L); val days = seconds / 86400L; val hours = (seconds % 86400L) / 3600L; val minutes = (seconds % 3600L) / 60L; val rest = seconds % 60L; return if (days > 0) "${days}ي ${hours}س ${minutes}د" else String.format(Locale.US, "%02d:%02d:%02d", hours, minutes, rest) }
