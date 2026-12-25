@@ -57,6 +57,13 @@ class AdvancedTradingEngineTest {
         assertEquals(TradeStatus.CLOSED_TARGET_3, third.first.status)
     }
 
+    @Test fun activeTradeExpiresAtValidityDeadline() {
+        val plan = buyPlan().copy(status = TradeStatus.ACTIVE)
+        val result = AdvancedTradingEngine.updateActive(plan, 102.0, plan.expiresAtMillis)
+        assertEquals(TradeStatus.EXPIRED, result.first.status)
+        assertEquals(TradeStatus.EXPIRED, result.second?.status)
+    }
+
     @Test fun riskPlanRefusesToGuessUnknownContractValue() {
         val plan = AdvancedTradingEngine.riskPlan(RiskInputs(1_000.0, 1.0, 10.0, null))
         assertNull(plan.lots)
