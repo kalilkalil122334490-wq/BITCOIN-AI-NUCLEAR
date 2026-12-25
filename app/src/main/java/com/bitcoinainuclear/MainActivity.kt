@@ -227,7 +227,16 @@ private fun BitcoinDashboard() {
                         data.entry?.let { Text("منطقة الدخول المرجعية: ${fmt(it)} ${selectedInstrument.quoteCurrency}", color = Color.White, fontSize = 13.sp) }
                         data.stop?.let { Text("وقف الإبطال: ${fmt(it)} ${selectedInstrument.quoteCurrency}", color = Red, fontSize = 13.sp) }
                         data.target1?.let { Text("الهدف الأول: ${fmt(it)} ${selectedInstrument.quoteCurrency}", color = Green, fontSize = 13.sp) }
-                        data.target2?.let { Text("الهدف الثاني: ${fmt(it)} ${selectedInstrument.quoteCurrency}", color = Green, fontSize = 13.sp) }
+                        data.target2?.let { Text("الهدف الثاني TP2: ${fmt(it)} ${selectedInstrument.quoteCurrency}", color = Green, fontSize = 13.sp) }
+                        data.target3?.let { Text("الهدف الثالث / الخروج النهائي TP3: ${fmt(it)} ${selectedInstrument.quoteCurrency}", color = Green, fontSize = 13.sp, fontWeight = FontWeight.Bold) }
+                        if (data.signal == "BUY" || data.signal == "SELL") {
+                            val risk = kotlin.math.abs((data.entry ?: 0.0) - (data.stop ?: 0.0))
+                            val reward = kotlin.math.abs((data.target2 ?: data.target1 ?: 0.0) - (data.entry ?: 0.0))
+                            val rr = if (risk > 0.0) reward / risk else 0.0
+                            Text("خطة الخروج: جني جزء عند TP1، وجزء عند TP2، وإغلاق المتبقي عند TP3 أو وقف الخسارة.", color = Color(0xFFFFC66D), fontSize = 11.sp)
+                            Text("المخاطرة إلى العائد حتى TP2: 1:${String.format(Locale.US, "%.2f", rr)}", color = Muted, fontSize = 11.sp)
+                            Text("إلغاء الصفقة: عند ضرب وقف الخسارة أو تحقق شرط الإبطال.", color = Red, fontSize = 11.sp)
+                        }
                         data.reasons.forEach { Text("• $it", color = Color.LightGray, fontSize = 12.sp) }
                     }
                 }
