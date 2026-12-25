@@ -159,6 +159,7 @@ object MarketEngine {
         val warnings = mutableListOf<String>(
             "دفتر الأوامر وتدفق الصفقات غير متاحين لهذا المصدر؛ لم يتم تقديرهما"
         )
+        if (recentStopLossStreak > 0) warnings.add("سجل هذا السوق يتضمن $recentStopLossStreak وقف خسارة متتالية؛ رُفعت عتبة التأكيد لتجنب تكرار النمط")
         val frameData = linkedMapOf<String, List<Candle>>()
         val frames = mutableListOf<FrameAnalysis>()
         for (tf in intervals) {
