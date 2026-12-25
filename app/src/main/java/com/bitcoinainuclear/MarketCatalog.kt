@@ -42,9 +42,9 @@ object MarketCatalog {
             quoteCurrency = "USD",
             priceDecimals = 2,
             feed = MarketFeed.BIQUOTE_MT5,
-            feedSymbol = "US30",
+            feedSymbol = "US30_X10",
             candidateProvider = "biquote",
-            candidateSymbol = "US30",
+            candidateSymbol = "US30_X10",
             providerNote = "Independent indicative index feed; not a JustMarkets executable quote",
             session = "Weekday extended"
         ),
