@@ -96,11 +96,17 @@ object MarketEngine {
             score += ((flow - 0.5) * 2.0).coerceIn(-1.0, 1.0) * 0.08
             evidence.add("حجم صفقات الشراء: ${"%.0f".format(Locale.US, flow * 100)}%")
         }
-        // Require complete, strict multi-timeframe agreement before publishing a directional setup.
-        val signal = evaluateSignalGate(
+        val geometry = PriceMathEngine.geometry(selected, 2, selectedFrame.atr)
+        val geometryBonus = PriceMathEngine.retracementConfluence(price, geometry, selectedFrame.atr, selectedFrame.score)
+        score += geometryBonus
+        if (geometryBonus != 0.0) evidence.add("توافق هندسة فيبوناتشي مع الاتجاه: تعزيز محدود للأدلة")
+        // A detected high-volume false breakout blocks entry even when indicator consensus is strong.
+        val gatedSignal = evaluateSignalGate(
             frames.map { SignalFrameState(it.interval, it.score) },
             intervals, interval, selectedFrame.score, selectedFrame.adx, score
         )
+        val signal = if (selectedFrame.breakoutWarning != null) "WAIT" else gatedSignal
+        if (selectedFrame.breakoutWarning != null) evidence.add("تم تعليق الأمر بسبب تحذير مصيدة اختراق على الإطار المحدد")
         // This is an evidence-strength score, not a statistically calibrated win probability.
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
         val outlook = buildPredictiveOutlook(selected, selectedFrame, frames, book, flow, price)
@@ -170,11 +176,15 @@ object MarketEngine {
         val quote = BiquoteMarketData.fetchQuote(instrument)
         val scores = frames.map { it.score }.filter { it != 0.0 }
         val aligned = if (scores.isEmpty()) 0.0 else scores.average()
-        val score = selectedFrame.score * 0.65 + aligned * 0.35
-        val signal = evaluateSignalGate(
+        var score = selectedFrame.score * 0.65 + aligned * 0.35
+        val geometry = PriceMathEngine.geometry(selected, instrument.priceDecimals, selectedFrame.atr)
+        val geometryBonus = PriceMathEngine.retracementConfluence(quote.mid, geometry, selectedFrame.atr, selectedFrame.score)
+        score += geometryBonus
+        val gatedSignal = evaluateSignalGate(
             frames.map { SignalFrameState(it.interval, it.score) },
             intervals, interval, selectedFrame.score, selectedFrame.adx, score
         )
+        val signal = if (selectedFrame.breakoutWarning != null) "WAIT" else gatedSignal
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
         val outlook = buildPredictiveOutlook(selected, selectedFrame, frames, null, null, quote.mid)
         val atr = selectedFrame.atr?.takeIf { it.isFinite() && it > 0.0 }
