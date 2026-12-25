@@ -104,7 +104,9 @@ object MarketEngine {
         // This is an evidence-strength score, not a statistically calibrated win probability.
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
         val outlook = buildPredictiveOutlook(selected, selectedFrame, frames, book, flow, price)
-        val atr = selectedFrame.atr ?: (price * 0.005)
+        val atr = selectedFrame.atr?.takeIf { it.isFinite() && it > 0.0 }
+            ?: (price * 0.005).takeIf { it.isFinite() && it > 0.0 }
+            ?: throw IllegalStateException("ATR غير صالح؛ تم إيقاف التوصية")
         val entry = if (signal == "WAIT") null else price
         val stop = when (signal) {
             "BUY" -> price - atr * 1.5
@@ -171,7 +173,8 @@ object MarketEngine {
         )
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
         val outlook = buildPredictiveOutlook(selected, selectedFrame, frames, null, null, quote.mid)
-        val atr = selectedFrame.atr ?: throw IllegalStateException("ATR غير متاح")
+        val atr = selectedFrame.atr?.takeIf { it.isFinite() && it > 0.0 }
+            ?: throw IllegalStateException("ATR غير صالح؛ تم إيقاف التوصية")
         val stopMultiple = when (instrument.assetClass) {
             MarketAssetClass.INDEX_CFD -> 2.0
             MarketAssetClass.ENERGY_CFD -> 2.2
