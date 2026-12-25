@@ -17,6 +17,10 @@ data class MarketInstrument(
     val candidateProvider: String? = null,
     val candidateSymbol: String? = null,
     val providerNote: String? = null,
+    val contractUnitsPerLot: Double? = null,
+    val minLot: Double? = null,
+    val lotStep: Double? = null,
+    val maxLot: Double? = null,
     val session: String
 ) {
     val isLiveEnabled: Boolean
@@ -33,6 +37,10 @@ object MarketCatalog {
             priceDecimals = 2,
             feed = MarketFeed.BINANCE_SPOT,
             feedSymbol = "BTCUSDT",
+            contractUnitsPerLot = 1.0,
+            minLot = 0.01,
+            lotStep = 0.01,
+            maxLot = 100.0,
             session = "24/7"
         ),
         MarketInstrument(
@@ -46,6 +54,10 @@ object MarketCatalog {
             candidateProvider = "biquote",
             candidateSymbol = "US30_X10",
             providerNote = "Independent indicative index feed; not a JustMarkets executable quote",
+            contractUnitsPerLot = 1.0,
+            minLot = 0.01,
+            lotStep = 0.01,
+            maxLot = 100.0,
             session = "Weekday extended"
         ),
         MarketInstrument(
@@ -58,7 +70,11 @@ object MarketCatalog {
             feedSymbol = "USTEC",
             candidateProvider = "biquote",
             candidateSymbol = "USTEC",
-            providerNote = "Independent indicative USTEC index feed; not a JustMarkets executable quote",
+            providerNote = "Independent indicative USTEC index feed; JustMarkets equivalent contract reference: US100",
+            contractUnitsPerLot = 1.0,
+            minLot = 0.01,
+            lotStep = 0.01,
+            maxLot = 100.0,
             session = "Weekday extended"
         ),
     )
