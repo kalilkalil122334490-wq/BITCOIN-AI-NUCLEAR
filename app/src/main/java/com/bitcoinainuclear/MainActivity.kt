@@ -73,7 +73,7 @@ private fun BitcoinDashboard() {
                     if (selectedSymbol == "BTCUSDT") MarketEngine.loadLivePrice().let { it.first to "LIVE • ${it.second}" }
                     else {
                         val quote = BiquoteMarketData.fetchQuote(MarketCatalog.requireLiveInstrument(selectedSymbol))
-                        quote.mid to "${quote.source} • ${quote.symbol}"
+                        quote.mid to "${if (quote.isLive) "LIVE" else "CLOSED — LAST QUOTE"} • ${quote.source} • ${quote.symbol}"
                     }
                 }
                 quoteUpdated = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).apply {
