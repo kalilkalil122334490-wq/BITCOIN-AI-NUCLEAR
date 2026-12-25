@@ -147,7 +147,8 @@ private fun BitcoinDashboard() {
         val stop = if (direction == TradeSide.BUY) swingLow else swingHigh
         val risk = kotlin.math.abs(entry - stop)
         if (!entry.isFinite() || entry <= 0.0 || !risk.isFinite() || risk <= atr * 0.1) return@LaunchedEffect
-        if (direction == TradeSide.BUY && entry <= data.price || direction == TradeSide.SELL && entry >= data.price) return@LaunchedEffect
+        if (direction == TradeSide.BUY && (entry <= data.price || data.price <= stop) ||
+            direction == TradeSide.SELL && (entry >= data.price || data.price >= stop)) return@LaunchedEffect
         val target1 = if (direction == TradeSide.BUY) entry + risk else entry - risk
         val target2 = if (direction == TradeSide.BUY) entry + risk * 2.0 else entry - risk * 2.0
         val target3 = if (direction == TradeSide.BUY) entry + risk * 3.0 else entry - risk * 3.0
