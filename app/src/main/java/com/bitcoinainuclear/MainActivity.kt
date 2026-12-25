@@ -143,6 +143,7 @@ private fun BitcoinDashboard() {
                         tradeSnapshots = tradeSnapshots + (instrument.symbol to fresh)
                         tradeCapturedAt = tradeCapturedAt + (instrument.symbol to System.currentTimeMillis())
                         TradeJournalStore.recordSignal(appContext, fresh, instrument, "15m")
+                        TradeJournalStore.evaluateOutcome(appContext, instrument, fresh.price)
                         tradeJournal = TradeJournalStore.load(appContext)
                     } catch (_: Exception) {
                         tradeSnapshots = tradeSnapshots - instrument.symbol
