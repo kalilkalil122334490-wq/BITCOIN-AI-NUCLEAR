@@ -135,7 +135,6 @@ class BitcoinSignalWorker(
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
-        if (!SignalNotifications.hasPermission(applicationContext)) return Result.success()
         val preferences = applicationContext.getSharedPreferences("signal_notifications", Context.MODE_PRIVATE)
         var hadTransientFailure = false
 
