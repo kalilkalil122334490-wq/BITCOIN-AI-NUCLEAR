@@ -59,7 +59,7 @@ object TradeJournalStore {
                 if (market.isNotBlank() && signal in listOf("BUY", "SELL") &&
                     prices.all { it.isFinite() && it > 0.0 } && timestamp > 0L
                 ) add(TradeJournalEntry(market, signal, prices[0], prices[1], prices[2], prices[3],
-                    prices[4], timestamp, item.optInt("validityMinutes", 60), item.optString("timeframe", "15m"), item.optString("outcome", "OPEN"))))
+                    prices[4], timestamp, item.optInt("validityMinutes", 60), item.optString("timeframe", "15m"), item.optString("outcome", "OPEN")))
             }
         }
     }
