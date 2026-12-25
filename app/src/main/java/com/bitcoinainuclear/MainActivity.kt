@@ -98,8 +98,10 @@ private fun BitcoinDashboard() {
                 status = TradeStatus.ACTIVE, activatedAtMillis = now, notes = data.reasons
             )
             journalStore.save(plan)
-            journalStore.appendEvent(TradeEvent(plan.id, selectedSymbol, TradeStatus.ACTIVE,
-                "تسجيل توصية مباشرة مكتملة المستويات من تحليل السوق", now))
+            val event = TradeEvent(plan.id, selectedSymbol, TradeStatus.ACTIVE,
+                "توصية مباشرة مكتملة المستويات من تحليل السوق", now)
+            journalStore.appendEvent(event)
+            SignalNotifications.showTradeEvent(context, event, plan)
         }
     }
 
