@@ -189,6 +189,8 @@ private fun BitcoinDashboard() {
                 }
             }
 
+            TradeMathCalculator(selectedInstrument, liveQuote?.first ?: snapshot?.price, snapshot, interval)
+
             if (snapshot != null) {
                 val data = snapshot!!
                 Text("مخطط الشموع اليابانية • ${selectedInstrument.displayName} • $interval", color = Cyan, fontWeight = FontWeight.Bold)
@@ -280,6 +282,83 @@ private fun BitcoinDashboard() {
             }
             Text("تنبيه المخاطر: التحليل آلي ومساند للقرار فقط. لا توجد أرباح مضمونة ولا يتم تنفيذ أوامر تداول.", color = Muted, fontSize = 10.sp)
             Text("BITCOIN AI NUCLEAR • إصدار التطوير 0.3", color = Cyan, fontSize = 10.sp)
+        }
+    }
+}
+
+
+@Composable
+private fun TradeMathCalculator(
+    instrument: MarketInstrument,
+    referencePrice: Double?,
+    snapshot: MarketSnapshot?,
+    interval: String
+) {
+    var entryText by remember(instrument.symbol) { mutableStateOf(referencePrice?.toString() ?: "") }
+    var stopText by remember(instrument.symbol) { mutableStateOf("") }
+    var targetText by remember(instrument.symbol) { mutableStateOf("") }
+    var balanceText by remember(instrument.symbol) { mutableStateOf("") }
+    var riskText by remember(instrument.symbol) { mutableStateOf("1") }
+    var contractText by remember(instrument.symbol) { mutableStateOf("") }
+    val entry = entryText.toDoubleOrNull()
+    val stop = stopText.toDoubleOrNull()
+    val target = targetText.toDoubleOrNull()
+    val balance = balanceText.toDoubleOrNull()
+    val risk = riskText.toDoubleOrNull()
+    val contract = contractText.toDoubleOrNull()
+    val calculation = if (entry != null && stop != null && entry > 0.0 && stop > 0.0) {
+        runCatching {
+            PriceMathEngine.calculate(entry, stop, target, instrument.priceDecimals, balance, risk, contract)
+        }.getOrNull()
+    } else null
+    val frame = snapshot?.frames?.firstOrNull { it.interval == interval }
+    val geometry = PriceMathEngine.geometry(snapshot?.candles ?: emptyList(), instrument.priceDecimals, frame?.atr)
+
+    Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("حاسبة الأسعار وهندسة الفوركس الذكية", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("السوق: ${instrument.displayName} • دقة السعر: ${instrument.priceDecimals} منازل • أصغر حركة محسوبة: ${PriceMathEngine.tickSize(instrument.priceDecimals)}", color = Muted, fontSize = 10.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(value = entryText, onValueChange = { entryText = it }, label = { Text("الدخول") }, modifier = Modifier.weight(1f), singleLine = true)
+                OutlinedTextField(value = stopText, onValueChange = { stopText = it }, label = { Text("وقف الخسارة") }, modifier = Modifier.weight(1f), singleLine = true)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(value = targetText, onValueChange = { targetText = it }, label = { Text("الهدف") }, modifier = Modifier.weight(1f), singleLine = true)
+                OutlinedTextField(value = balanceText, onValueChange = { balanceText = it }, label = { Text("رصيد الحساب") }, modifier = Modifier.weight(1f), singleLine = true)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedTextField(value = riskText, onValueChange = { riskText = it }, label = { Text("المخاطرة %") }, modifier = Modifier.weight(1f), singleLine = true)
+                OutlinedTextField(value = contractText, onValueChange = { contractText = it }, label = { Text("وحدات العقد/لوت (اختياري)") }, modifier = Modifier.weight(1f), singleLine = true)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                Button(onClick = { referencePrice?.let { entryText = it.toString() } }, enabled = referencePrice != null) {
+                    Text("استخدام السعر الحالي")
+                }
+                TextButton(onClick = { stopText = ""; targetText = ""; balanceText = ""; contractText = "" }) {
+                    Text("مسح الحاسبة")
+                }
+            }
+            if (calculation != null) {
+                Text("مسافة الوقف: ${String.format(Locale.US, "%.${instrument.priceDecimals}f", calculation.stopDistance)} • عدد الحركات: ${String.format(Locale.US, "%.1f", calculation.stopTicks)}", color = Color.White, fontSize = 12.sp)
+                Text("العائد/المخاطرة: ${calculation.rewardRisk?.let { String.format(Locale.US, "1:%.2f", it) } ?: "أدخل هدفاً لحسابه"}", color = Cyan, fontSize = 12.sp)
+                calculation.riskCash?.let { Text("ميزانية المخاطرة: ${String.format(Locale.US, "%.2f", it)}", color = Color(0xFFFFC66D), fontSize = 12.sp) }
+                calculation.units?.let { Text("حجم التعرض النظري: ${String.format(Locale.US, "%.4f", it)} وحدة", color = Color.White, fontSize = 12.sp) }
+                calculation.lots?.let { Text("حجم اللوت التقديري: ${String.format(Locale.US, "%.4f", it)}", color = Green, fontSize = 12.sp) }
+                Text(calculation.validation, color = if (calculation.validation.startsWith("مرفوض")) Red else Color(0xFFFFC66D), fontSize = 11.sp)
+            } else {
+                Text("أدخل سعر الدخول ووقف الخسارة لحساب المسافة والحركات السعرية.", color = Muted, fontSize = 11.sp)
+            }
+            Divider(color = Muted.copy(alpha = 0.25f))
+            Text("هندسة النطاق السعري • ${interval}", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
+            if (geometry != null) {
+                Text("النطاق: ${fmt(geometry.rangeLow)} – ${fmt(geometry.rangeHigh)} • المنتصف: ${fmt(geometry.midpoint)}", color = Color.White, fontSize = 11.sp)
+                Text("فيبوناتشي 23.6 / 38.2 / 50: ${fmt(geometry.fib236)} / ${fmt(geometry.fib382)} / ${fmt(geometry.fib500)}", color = Color.LightGray, fontSize = 10.sp)
+                Text("فيبوناتشي 61.8 / 78.6: ${fmt(geometry.fib618)} / ${fmt(geometry.fib786)}", color = Color.LightGray, fontSize = 10.sp)
+                Text("غلاف ATR: ${fmt(geometry.atrLower)} – ${fmt(geometry.atrUpper)} • عرض النطاق: ${String.format(Locale.US, "%.0f", geometry.rangeTicks)} حركة", color = Color.LightGray, fontSize = 10.sp)
+            } else {
+                Text("تظهر هندسة فيبوناتشي والنطاق وATR بعد اكتمال بيانات الشموع.", color = Muted, fontSize = 11.sp)
+            }
+            Text("تنبيه: حساب اللوت يتطلب إدخال حجم العقد الحقيقي من مواصفات وسيطك؛ لا نفترض قيمة عقد غير مؤكدة. الحساب لا يضمن التنفيذ أو الربح.", color = Muted, fontSize = 10.sp)
         }
     }
 }
