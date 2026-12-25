@@ -118,6 +118,65 @@ private fun BitcoinDashboard() {
         }
     }
 
+    LaunchedEffect(liveQuote, selectedSymbol) {
+        val price = liveQuote?.first ?: return@LaunchedEffect
+        val now = System.currentTimeMillis()
+        journalStore.plans().filter { it.market == selectedSymbol && it.status == TradeStatus.PENDING }.forEach { plan ->
+            val (updated, event) = AdvancedTradingEngine.evaluatePending(plan, price, price, now)
+            if (event != null) {
+                journalStore.save(updated)
+                journalStore.appendEvent(event)
+                SignalNotifications.showTradeEvent(context, event, updated)
+            }
+        }
+    }
+
+    LaunchedEffect(snapshot, selectedSymbol, interval) {
+        val data = snapshot ?: return@LaunchedEffect
+        val direction = when {
+            data.outlook.direction.startsWith("ميل صاعد") -> TradeSide.BUY
+            data.outlook.direction.startsWith("ميل هابط") -> TradeSide.SELL
+            else -> TradeSide.WAIT
+        }
+        if (direction == TradeSide.WAIT) return@LaunchedEffect
+        val frame = data.frames.firstOrNull { it.interval == interval } ?: return@LaunchedEffect
+        val atr = frame.atr?.takeIf { it.isFinite() && it > 0.0 } ?: return@LaunchedEffect
+        val swingHigh = frame.swingHigh?.takeIf { it.isFinite() && it > 0.0 } ?: return@LaunchedEffect
+        val swingLow = frame.swingLow?.takeIf { it.isFinite() && it > 0.0 } ?: return@LaunchedEffect
+        val entry = if (direction == TradeSide.BUY) swingHigh + atr * 0.05 else swingLow - atr * 0.05
+        val stop = if (direction == TradeSide.BUY) swingLow else swingHigh
+        val risk = kotlin.math.abs(entry - stop)
+        if (!entry.isFinite() || entry <= 0.0 || !risk.isFinite() || risk <= atr * 0.1) return@LaunchedEffect
+        if (direction == TradeSide.BUY && entry <= data.price || direction == TradeSide.SELL && entry >= data.price) return@LaunchedEffect
+        val target1 = if (direction == TradeSide.BUY) entry + risk else entry - risk
+        val target2 = if (direction == TradeSide.BUY) entry + risk * 2.0 else entry - risk * 2.0
+        val target3 = if (direction == TradeSide.BUY) entry + risk * 3.0 else entry - risk * 3.0
+        val open = journalStore.plans().any {
+            it.market == selectedSymbol && it.status in setOf(TradeStatus.ACTIVE, TradeStatus.TARGET_1, TradeStatus.TARGET_2, TradeStatus.PENDING)
+        }
+        if (!open) {
+            val now = System.currentTimeMillis()
+            val duration = when (interval) {
+                "1m" -> 15 * 60_000L; "5m" -> 60 * 60_000L; "15m" -> 3 * 60 * 60_000L
+                "30m" -> 6 * 60 * 60_000L; "1h" -> 12 * 60 * 60_000L
+                "4h" -> 2 * 24 * 60 * 60_000L; else -> 7 * 24 * 60 * 60_000L
+            }
+            val plan = TradePlan(
+                id = "$selectedSymbol-pending-$now", market = selectedSymbol, side = direction,
+                entry = entry, stop = stop, target1 = target1, target2 = target2, target3 = target3,
+                trigger = if (direction == TradeSide.BUY) EntryTrigger.BREAK_ABOVE else EntryTrigger.BREAK_BELOW,
+                triggerPrice = entry, invalidationPrice = stop, createdAtMillis = now,
+                expiresAtMillis = now + duration, status = TradeStatus.PENDING,
+                notes = data.outlook.reasons + "شرط التفعيل: اختراق مستوى هيكلي معتمد؛ لا تتحول إلى مباشرة قبل بلوغ السعر"
+            )
+            journalStore.save(plan)
+            val event = TradeEvent(plan.id, selectedSymbol, TradeStatus.PENDING,
+                "سيناريو معلق: ينتظر اختراق المستوى الهيكلي", now)
+            journalStore.appendEvent(event)
+            SignalNotifications.showTradeEvent(context, event, plan)
+        }
+    }
+
     LaunchedEffect(selectedSymbol) {
         while (true) {
             try {
