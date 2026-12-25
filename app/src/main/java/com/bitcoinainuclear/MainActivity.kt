@@ -294,71 +294,56 @@ private fun TradeMathCalculator(
     snapshot: MarketSnapshot?,
     interval: String
 ) {
-    var entryText by remember(instrument.symbol) { mutableStateOf(referencePrice?.toString() ?: "") }
-    var stopText by remember(instrument.symbol) { mutableStateOf("") }
-    var targetText by remember(instrument.symbol) { mutableStateOf("") }
-    var balanceText by remember(instrument.symbol) { mutableStateOf("") }
-    var riskText by remember(instrument.symbol) { mutableStateOf("1") }
-    var contractText by remember(instrument.symbol) { mutableStateOf("") }
-    val entry = entryText.toDoubleOrNull()
-    val stop = stopText.toDoubleOrNull()
-    val target = targetText.toDoubleOrNull()
-    val balance = balanceText.toDoubleOrNull()
-    val risk = riskText.toDoubleOrNull()
-    val contract = contractText.toDoubleOrNull()
-    val calculation = if (entry != null && stop != null && entry > 0.0 && stop > 0.0) {
-        runCatching {
-            PriceMathEngine.calculate(entry, stop, target, instrument.priceDecimals, balance, risk, contract)
-        }.getOrNull()
-    } else null
     val frame = snapshot?.frames?.firstOrNull { it.interval == interval }
     val geometry = PriceMathEngine.geometry(snapshot?.candles ?: emptyList(), instrument.priceDecimals, frame?.atr)
-
+    val entry = snapshot?.entry
+    val stop = snapshot?.stop
+    val target1 = snapshot?.target1
+    val target2 = snapshot?.target2
+    val target3 = snapshot?.target3
+    val plan = if (entry != null && stop != null && target2 != null && snapshot.signal in listOf("BUY", "SELL")) {
+        runCatching { PriceMathEngine.calculate(entry, stop, target2, instrument.priceDecimals, null, null, null) }.getOrNull()
+    } else null
+    val orderedTargets = target1 != null && target2 != null && target3 != null &&
+        (if (snapshot?.signal == "BUY") stop!! < entry!! && entry < target1 && target1 < target2 && target2 < target3
+         else stop!! > entry!! && entry > target1 && target1 > target2 && target2 > target3)
+    val validPlan = plan != null && !plan.validation.startsWith("مرفوض") && orderedTargets
+    val priceText: (Double?) -> String = { value ->
+        value?.let { String.format(Locale.US, "%.${instrument.priceDecimals}f", it) } ?: "—"
+    }
     Card(colors = CardDefaults.cardColors(containerColor = Panel), modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text("حاسبة الأسعار وهندسة الفوركس الذكية", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-            Text("السوق: ${instrument.displayName} • دقة السعر: ${instrument.priceDecimals} منازل • أصغر حركة محسوبة: ${PriceMathEngine.tickSize(instrument.priceDecimals)}", color = Muted, fontSize = 10.sp)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(value = entryText, onValueChange = { entryText = it }, label = { Text("الدخول") }, modifier = Modifier.weight(1f), singleLine = true)
-                OutlinedTextField(value = stopText, onValueChange = { stopText = it }, label = { Text("وقف الخسارة") }, modifier = Modifier.weight(1f), singleLine = true)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(value = targetText, onValueChange = { targetText = it }, label = { Text("الهدف") }, modifier = Modifier.weight(1f), singleLine = true)
-                OutlinedTextField(value = balanceText, onValueChange = { balanceText = it }, label = { Text("رصيد الحساب") }, modifier = Modifier.weight(1f), singleLine = true)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                OutlinedTextField(value = riskText, onValueChange = { riskText = it }, label = { Text("المخاطرة %") }, modifier = Modifier.weight(1f), singleLine = true)
-                OutlinedTextField(value = contractText, onValueChange = { contractText = it }, label = { Text("وحدات العقد/لوت (اختياري)") }, modifier = Modifier.weight(1f), singleLine = true)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                Button(onClick = { referencePrice?.let { entryText = it.toString() } }, enabled = referencePrice != null) {
-                    Text("استخدام السعر الحالي")
-                }
-                TextButton(onClick = { stopText = ""; targetText = ""; balanceText = ""; contractText = "" }) {
-                    Text("مسح الحاسبة")
-                }
-            }
-            if (calculation != null) {
-                Text("مسافة الوقف: ${String.format(Locale.US, "%.${instrument.priceDecimals}f", calculation.stopDistance)} • عدد الحركات: ${String.format(Locale.US, "%.1f", calculation.stopTicks)}", color = Color.White, fontSize = 12.sp)
-                Text("العائد/المخاطرة: ${calculation.rewardRisk?.let { String.format(Locale.US, "1:%.2f", it) } ?: "أدخل هدفاً لحسابه"}", color = Cyan, fontSize = 12.sp)
-                calculation.riskCash?.let { Text("ميزانية المخاطرة: ${String.format(Locale.US, "%.2f", it)}", color = Color(0xFFFFC66D), fontSize = 12.sp) }
-                calculation.units?.let { Text("حجم التعرض النظري: ${String.format(Locale.US, "%.4f", it)} وحدة", color = Color.White, fontSize = 12.sp) }
-                calculation.lots?.let { Text("حجم اللوت التقديري: ${String.format(Locale.US, "%.4f", it)}", color = Green, fontSize = 12.sp) }
-                Text(calculation.validation, color = if (calculation.validation.startsWith("مرفوض")) Red else Color(0xFFFFC66D), fontSize = 11.sp)
+            Text("المحلّل الرياضي والهندسي التلقائي", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+            Text("السوق: ${instrument.displayName} • الإطار: $interval", color = Muted, fontSize = 10.sp)
+            if (snapshot == null || frame == null) {
+                Text("بانتظار اكتمال بيانات السعر والشموع والمؤشرات؛ لن يتم تخمين مستويات.", color = Color(0xFFFFC66D), fontSize = 12.sp)
             } else {
-                Text("أدخل سعر الدخول ووقف الخسارة لحساب المسافة والحركات السعرية.", color = Muted, fontSize = 11.sp)
+                Text("اتجاه التحليل: ${when(snapshot.signal) { "BUY" -> "شراء BUY"; "SELL" -> "بيع SELL"; else -> "انتظار WAIT" }}",
+                    color = when(snapshot.signal) { "BUY" -> Green; "SELL" -> Red; else -> Color(0xFFFFC66D) }, fontWeight = FontWeight.Bold)
+                Text("السعر المرجعي: ${priceText(referencePrice ?: snapshot.price)} • مصدر: ${snapshot.source}", color = Color.White, fontSize = 11.sp)
+                if (validPlan) {
+                    Text("خطة الصفقة المحسوبة تلقائياً", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("الدخول: ${priceText(entry)}    وقف الخسارة: ${priceText(stop)}", color = Color.White, fontSize = 12.sp)
+                    Text("TP1: ${priceText(target1)}    TP2: ${priceText(target2)}    TP3: ${priceText(target3)}", color = Green, fontSize = 12.sp)
+                    Text("مسافة الوقف: ${String.format(Locale.US, "%.${instrument.priceDecimals}f", plan!!.stopDistance)} • الحركات: ${String.format(Locale.US, "%.1f", plan.stopTicks)} • العائد/المخاطرة إلى TP2: 1:${String.format(Locale.US, "%.2f", plan.rewardRisk ?: 0.0)}", color = Cyan, fontSize = 11.sp)
+                    Text("الخروج: تخفيف جزئي عند TP1 وTP2، وإغلاق المتبقي عند TP3؛ تُلغى الخطة إذا تحقق الوقف أو شرط الإبطال.", color = Color.LightGray, fontSize = 10.sp)
+                } else {
+                    Text("لا توجد خطة دخول صالحة الآن. ستظهر المستويات فقط بعد توصية مكتملة وصحيحة.", color = Color(0xFFFFC66D), fontSize = 11.sp)
+                }
+                Divider(color = Muted.copy(alpha = 0.25f))
+                Text("الهندسة السعرية المستخرجة من الشموع", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                if (geometry != null) {
+                    Text("النطاق: ${priceText(geometry.rangeLow)} – ${priceText(geometry.rangeHigh)} • المنتصف: ${priceText(geometry.midpoint)}", color = Color.White, fontSize = 11.sp)
+                    Text("فيبوناتشي 23.6 / 38.2 / 50: ${priceText(geometry.fib236)} / ${priceText(geometry.fib382)} / ${priceText(geometry.fib500)}", color = Color.LightGray, fontSize = 10.sp)
+                    Text("فيبوناتشي 61.8 / 78.6: ${priceText(geometry.fib618)} / ${priceText(geometry.fib786)}", color = Color.LightGray, fontSize = 10.sp)
+                    Text("غلاف ATR: ${priceText(geometry.atrLower)} – ${priceText(geometry.atrUpper)} • عرض النطاق: ${String.format(Locale.US, "%.0f", geometry.rangeTicks)} حركة", color = Color.LightGray, fontSize = 10.sp)
+                } else {
+                    Text("الشموع غير كافية لاستخراج نطاق موثوق.", color = Muted, fontSize = 11.sp)
+                }
+                Text("الدعم: ${priceText(frame.support)} • المقاومة: ${priceText(frame.resistance)} • ATR: ${priceText(frame.atr)}", color = Color.LightGray, fontSize = 11.sp)
+                Text("RSI: ${frame.rsi?.let { String.format(Locale.US, "%.1f", it) } ?: "—"} • ADX: ${frame.adx?.let { String.format(Locale.US, "%.1f", it) } ?: "—"} • اتجاه: ${frame.trend}", color = Color.LightGray, fontSize = 11.sp)
             }
-            Divider(color = Muted.copy(alpha = 0.25f))
-            Text("هندسة النطاق السعري • ${interval}", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 12.sp)
-            if (geometry != null) {
-                Text("النطاق: ${fmt(geometry.rangeLow)} – ${fmt(geometry.rangeHigh)} • المنتصف: ${fmt(geometry.midpoint)}", color = Color.White, fontSize = 11.sp)
-                Text("فيبوناتشي 23.6 / 38.2 / 50: ${fmt(geometry.fib236)} / ${fmt(geometry.fib382)} / ${fmt(geometry.fib500)}", color = Color.LightGray, fontSize = 10.sp)
-                Text("فيبوناتشي 61.8 / 78.6: ${fmt(geometry.fib618)} / ${fmt(geometry.fib786)}", color = Color.LightGray, fontSize = 10.sp)
-                Text("غلاف ATR: ${fmt(geometry.atrLower)} – ${fmt(geometry.atrUpper)} • عرض النطاق: ${String.format(Locale.US, "%.0f", geometry.rangeTicks)} حركة", color = Color.LightGray, fontSize = 10.sp)
-            } else {
-                Text("تظهر هندسة فيبوناتشي والنطاق وATR بعد اكتمال بيانات الشموع.", color = Muted, fontSize = 11.sp)
-            }
-            Text("تنبيه: حساب اللوت يتطلب إدخال حجم العقد الحقيقي من مواصفات وسيطك؛ لا نفترض قيمة عقد غير مؤكدة. الحساب لا يضمن التنفيذ أو الربح.", color = Muted, fontSize = 10.sp)
+            Text("حجم اللوت ومبلغ المخاطرة النقدي لا يُقدّران دون رصيد الحساب ومواصفات العقد الدقيقة للوسيط؛ لن يفترض التطبيق قيماً غير معروفة.", color = Muted, fontSize = 10.sp)
         }
     }
 }
