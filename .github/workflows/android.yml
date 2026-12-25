@@ -39,6 +39,8 @@ jobs:
         run: gradle testDebugUnitTest
       - name: Build debug APK
         run: gradle assembleDebug
+      - name: Stop Gradle daemons before emulator smoke test
+        run: gradle --stop
       - name: Install and launch on Android emulator
         timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
