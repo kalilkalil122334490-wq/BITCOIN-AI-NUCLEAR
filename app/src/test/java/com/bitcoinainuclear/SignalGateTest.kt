@@ -10,16 +10,16 @@ class SignalGateTest {
         required.map { SignalFrameState(it, scores[it] ?: 0.0) }
 
     @Test
-    fun consensusWaitsWhenAnyTimeframeIsMissing() {
+    fun consensusCanConfirmWithFiveAlignedFramesWhenOneIsMissing() {
         val states = frames(mapOf(
             "1m" to 0.35, "5m" to 0.40, "15m" to 0.50,
             "30m" to 0.25, "1h" to 0.30, "4h" to 0.45
         )).filterNot { it.interval == "1d" }
-        assertEquals("WAIT", evaluateMultiTimeframeConsensus(states, required))
+        assertEquals("BULLISH", evaluateMultiTimeframeConsensus(states, required))
     }
 
     @Test
-    fun consensusRequiresFiveFramesAndBothHigherFrames() {
+    fun consensusRequiresFiveDirectionalFramesAndOneHigherFrame() {
         val states = frames(mapOf(
             "1m" to 0.35, "5m" to 0.40, "15m" to 0.50,
             "30m" to 0.0, "1h" to 0.0, "4h" to 0.45, "1d" to 0.40
@@ -55,21 +55,21 @@ class SignalGateTest {
     }
 
     @Test
-    fun missingTimeframeAlwaysWaits() {
+    fun fewerThanFiveAvailableFramesWait() {
         val states = frames(mapOf(
             "1m" to 0.35, "5m" to 0.40, "15m" to 0.50,
             "30m" to 0.25, "1h" to 0.30, "4h" to 0.45
-        )).filterNot { it.interval == "1d" }
+        )).filter { it.interval in setOf("1m", "5m", "15m", "4h") }
         assertEquals("WAIT", evaluateSignalGate(states, required, "15m", 0.50, 22.0, 0.62))
     }
 
     @Test
-    fun bothHigherTimeframesMustAgree() {
+    fun oneHigherTimeframeCanConfirmWithoutTheOther() {
         val states = frames(mapOf(
             "1m" to 0.35, "5m" to 0.40, "15m" to 0.50,
             "30m" to 0.25, "1h" to 0.30, "4h" to 0.45, "1d" to -0.40
         ))
-        assertEquals("WAIT", evaluateSignalGate(states, required, "15m", 0.50, 22.0, 0.62))
+        assertEquals("BUY", evaluateSignalGate(states, required, "15m", 0.50, 22.0, 0.62))
     }
 
     @Test
