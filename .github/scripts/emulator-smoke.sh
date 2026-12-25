@@ -133,7 +133,7 @@ if [ -s "$DIAG/trade-window-scrolled.xml" ]; then
   cp "$DIAG/trade-window-scrolled.xml" "$DIAG/trade-window.xml"
 fi
 
-for expected in "الصفقات والتوصيات" "التوصيات المباشرة" "التوصيات المعلقة" "السجل السابق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100" "WAIT"; do
+for expected in "الصفقات والتوصيات" "التوصيات المعلقة" "لا توجد خطة مباشرة صالحة حالياً لهذا السوق." "السجل السابق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100" "WAIT"; do
   if ! grep -Fq "$expected" "$DIAG/trade-window.xml"; then
     echo "Missing expected trade-journal UI text: $expected" | tee "$DIAG/failure.txt"
     cat "$DIAG/trade-window.xml" || true
