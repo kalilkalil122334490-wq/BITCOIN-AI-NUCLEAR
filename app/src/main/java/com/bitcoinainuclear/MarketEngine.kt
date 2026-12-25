@@ -213,11 +213,10 @@ object MarketEngine {
         }
         val reasons = mutableListOf<String>().apply {
             mathCheck?.let { add("هندسة السعر: ${String.format(Locale.US, "%.1f", it.stopTicks)} حركة وقف • R:R إلى TP2 = ${String.format(Locale.US, "%.2f", it.rewardRisk ?: 0.0)}") }
-        } + mutableListOf(
-            "مصدر السعر والشموع: ${quote.source}",
-            "اتجاه الإطار المحدد: ${selectedFrame.trend}",
-            "توافق الأطر المتاحة: ${frames.size}/${intervals.size} — لا تصدر إشارة قبل اكتمالها كلها"
-        )
+            add("مصدر السعر والشموع: ${quote.source}")
+            add("اتجاه الإطار المحدد: ${selectedFrame.trend}")
+            add("توافق الأطر المتاحة: ${frames.size}/${intervals.size} — لا تصدر إشارة قبل اكتمالها كلها")
+        }
         selectedFrame.rsi?.let { reasons.add("RSI: ${"%.1f".format(Locale.US, it)}") }
         if (signal == "WAIT") reasons.add("الأدلة غير كافية أو متعارضة؛ لا توجد صفقة")
         return MarketSnapshot(
