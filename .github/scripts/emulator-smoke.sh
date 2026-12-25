@@ -9,47 +9,56 @@ DIAG="emulator-diagnostics"
 mkdir -p "$DIAG"
 adb devices -l | tee "$DIAG/devices.txt"
 adb wait-for-device
-adb shell getprop sys.boot_completed | grep -q "1"
+timeout 30s bash -c 'until [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d "\r")" = "1" ]; do sleep 2; done'
 adb install -r "$APK" 2>&1 | tee "$DIAG/install.txt"
 adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS 2>&1 | tee "$DIAG/notification-permission.txt" || true
 adb shell am force-stop "$PKG"
-adb shell am start -W -n "$ACTIVITY" 2>&1 | tee "$DIAG/activity-start.txt"
-sleep 25
 
-adb logcat -d -t 4000 > "$DIAG/logcat.txt"
-if grep -E "FATAL EXCEPTION|Process: $PKG" "$DIAG/logcat.txt"; then
-  echo "App crashed during emulator startup" | tee "$DIAG/failure.txt"
-  exit 1
-fi
+# Do not use am start -W: on a cold, resource-constrained emulator it can
+# time out even though Android has accepted the launch and is still rendering.
+adb shell am start -n "$ACTIVITY" 2>&1 | tee "$DIAG/activity-start.txt"
+sleep 45
 
-# UIAutomator can be slow on a cold API 35 emulator. Retry and preserve its
-# stdout/stderr so a failure is diagnosable instead of silently losing the dump.
 dump_ok=0
-for attempt in 1 2 3 4 5; do
+for attempt in 1 2 3 4 5 6; do
   {
     echo "UI dump attempt $attempt"
-    timeout 25s adb shell uiautomator dump --compressed /data/local/tmp/window.xml
+    timeout 30s adb shell uiautomator dump --compressed /data/local/tmp/window.xml
     timeout 15s adb pull /data/local/tmp/window.xml "$DIAG/window.xml"
   } >> "$DIAG/ui-dump.log" 2>&1 || true
   if [ -s "$DIAG/window.xml" ]; then
-    dump_ok=1
-    break
+    if grep -Fq "BITCOIN AI NUCLEAR" "$DIAG/window.xml"; then
+      dump_ok=1
+      break
+    fi
+    # A system ANR dialog may temporarily cover the app while the emulator
+    # is still recovering. Preserve each hierarchy and allow it to settle.
+    cp "$DIAG/window.xml" "$DIAG/window-attempt-$attempt.xml"
   fi
-  sleep 3
+  sleep 10
 done
 
+adb logcat -d -t 6000 > "$DIAG/logcat.txt"
+adb shell dumpsys activity activities > "$DIAG/activities.txt" || true
+adb shell dumpsys cpuinfo > "$DIAG/cpuinfo.txt" || true
+adb shell dumpsys meminfo "$PKG" > "$DIAG/app-meminfo.txt" || true
+adb exec-out screencap -p > "$DIAG/screen.png" || true
+
+if grep -E "FATAL EXCEPTION.*$PKG|Process: $PKG" "$DIAG/logcat.txt"; then
+  echo "App process crash detected during emulator startup" | tee "$DIAG/failure.txt"
+  exit 1
+fi
+
 if [ "$dump_ok" -ne 1 ]; then
-  adb shell dumpsys activity activities > "$DIAG/activities.txt" || true
-  echo "Unable to capture UI hierarchy after five attempts" | tee "$DIAG/failure.txt"
+  echo "App startup UI did not become visible after launch and recovery wait" | tee "$DIAG/failure.txt"
   cat "$DIAG/ui-dump.log" || true
   exit 1
 fi
 
-for expected in "BITCOIN AI NUCLEAR" "اختر السوق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100"; do
+for expected in "اختر السوق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100"; do
   if ! grep -Fq "$expected" "$DIAG/window.xml"; then
     echo "Missing expected startup UI text: $expected" | tee "$DIAG/failure.txt"
     cat "$DIAG/window.xml"
-    adb shell dumpsys activity activities > "$DIAG/activities.txt" || true
     exit 1
   fi
 done
