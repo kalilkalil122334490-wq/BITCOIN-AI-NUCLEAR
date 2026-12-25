@@ -301,7 +301,7 @@ private fun TradeMathCalculator(
     val target1 = snapshot?.target1
     val target2 = snapshot?.target2
     val target3 = snapshot?.target3
-    val plan = if (entry != null && stop != null && target2 != null && snapshot.signal in listOf("BUY", "SELL")) {
+    val plan = if (snapshot != null && entry != null && stop != null && target2 != null && snapshot.signal in listOf("BUY", "SELL")) {
         runCatching { PriceMathEngine.calculate(entry, stop, target2, instrument.priceDecimals, null, null, null) }.getOrNull()
     } else null
     val orderedTargets = target1 != null && target2 != null && target3 != null &&
