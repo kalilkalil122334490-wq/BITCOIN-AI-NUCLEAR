@@ -76,16 +76,19 @@ private fun BitcoinDashboard() {
     LaunchedEffect(selectedSymbol) {
         while (true) {
             try {
-                liveQuote = withContext(Dispatchers.IO) {
-                    if (selectedSymbol == "BTCUSDT") MarketEngine.loadLivePrice().let { it.first to "LIVE • ${it.second}" }
-                    else {
+                val quoteResult = withContext(Dispatchers.IO) {
+                    if (selectedSymbol == "BTCUSDT") {
+                        val quote = MarketEngine.loadLivePrice()
+                        (quote.first to "LIVE • ${quote.second}") to System.currentTimeMillis()
+                    } else {
                         val quote = BiquoteMarketData.fetchQuote(MarketCatalog.requireLiveInstrument(selectedSymbol))
-                        quote.mid to "${if (quote.isLive) "LIVE" else "CLOSED — LAST QUOTE"} • ${quote.source} • ${quote.symbol}"
+                        (quote.mid to "${if (quote.isLive) "LIVE" else "CLOSED — LAST QUOTE"} • ${quote.source} • ${quote.symbol}") to quote.timestampMillis
                     }
                 }
+                liveQuote = quoteResult.first
                 quoteUpdated = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).apply {
                     timeZone = TimeZone.getTimeZone("Europe/Istanbul")
-                }.format(Date())
+                }.format(Date(quoteResult.second))
             } catch (_: Exception) {
                 // Never label an old cached quote as live after a failed refresh.
                 liveQuote = null
