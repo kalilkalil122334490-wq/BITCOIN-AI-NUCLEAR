@@ -23,10 +23,38 @@ fi
 
 adb shell uiautomator dump /data/local/tmp/window.xml
 adb pull /data/local/tmp/window.xml emulator-diagnostics/window.xml
-for expected in "NUCLEAR" "اختر السوق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100"; do
+for expected in "NUCLEAR" "اختر السوق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100" "فتح شاشة الصفقات والتوصيات"; do
   if ! grep -Fq "$expected" emulator-diagnostics/window.xml; then
     echo "Missing expected startup UI text: $expected"
     cat emulator-diagnostics/window.xml
+    exit 1
+  fi
+done
+
+python3 - <<'PY'
+import re
+import subprocess
+import xml.etree.ElementTree as ET
+
+root = ET.parse("emulator-diagnostics/window.xml").getroot()
+target = "فتح شاشة الصفقات والتوصيات"
+node = next((n for n in root.iter("node") if n.attrib.get("text") == target), None)
+if node is None:
+    raise SystemExit("Recommendations button not found in accessibility tree")
+bounds = node.attrib.get("bounds", "")
+match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
+if not match:
+    raise SystemExit(f"Invalid button bounds: {bounds}")
+x1, y1, x2, y2 = map(int, match.groups())
+subprocess.run(["adb", "shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2)], check=True)
+PY
+sleep 5
+adb shell uiautomator dump /data/local/tmp/recommendations.xml
+adb pull /data/local/tmp/recommendations.xml emulator-diagnostics/recommendations.xml
+for expected in "الصفقات والتوصيات" "التوصيات المباشرة" "التوصيات المعلقة" "السجل السابق" "آخر أحداث الصفقات" "هذه توصيات متابعة فقط"; do
+  if ! grep -Fq "$expected" emulator-diagnostics/recommendations.xml; then
+    echo "Missing expected recommendations UI text: $expected"
+    cat emulator-diagnostics/recommendations.xml
     exit 1
   fi
 done
