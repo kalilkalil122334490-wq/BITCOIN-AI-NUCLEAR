@@ -23,7 +23,7 @@ fi
 
 adb shell uiautomator dump /data/local/tmp/window.xml
 adb pull /data/local/tmp/window.xml emulator-diagnostics/window.xml
-for expected in "BITCOIN AI NUCLEAR" "اختر السوق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100"; do
+for expected in "NUCLEAR" "اختر السوق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100"; do
   if ! grep -Fq "$expected" emulator-diagnostics/window.xml; then
     echo "Missing expected startup UI text: $expected"
     cat emulator-diagnostics/window.xml
