@@ -118,6 +118,9 @@ object TradeJournalStore {
             val timestamp = item.optLong("timestamp", 0L)
             val expiry = timestamp + item.optInt("validityMinutes", 60) * 60_000L
             val next = when {
+                now >= expiry && outcome == "TP2_HIT" -> "EXPIRED_AFTER_TP2"
+                now >= expiry && outcome == "TP1_HIT" -> "EXPIRED_AFTER_TP1"
+                now >= expiry -> "EXPIRED"
                 signal == "BUY" && currentPrice <= stop -> "STOP_HIT"
                 signal == "SELL" && currentPrice >= stop -> "STOP_HIT"
                 signal == "BUY" && currentPrice >= t3 -> "TP3_HIT"
@@ -126,7 +129,6 @@ object TradeJournalStore {
                 signal == "SELL" && currentPrice <= t2 -> "TP2_HIT"
                 signal == "BUY" && currentPrice >= t1 -> "TP1_HIT"
                 signal == "SELL" && currentPrice <= t1 -> "TP1_HIT"
-                now >= expiry -> "EXPIRED"
                 else -> outcome
             }
             if (next != outcome) {
@@ -261,5 +263,7 @@ private fun outcomeLabel(value: String): String = when (value) {
     "TP3_HIT" -> "تحقق الهدف الثالث سعرياً"
     "STOP_HIT" -> "وصل السعر إلى وقف الإبطال"
     "EXPIRED" -> "انتهت صلاحية الإشارة"
+    "EXPIRED_AFTER_TP1" -> "انتهت الصلاحية بعد تحقق الهدف الأول"
+    "EXPIRED_AFTER_TP2" -> "انتهت الصلاحية بعد تحقق الهدف الثاني"
     else -> "قيد المتابعة"
 }
