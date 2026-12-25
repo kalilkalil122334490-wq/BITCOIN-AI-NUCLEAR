@@ -41,7 +41,7 @@ jobs:
       - name: Build debug APK
         run: gradle assembleDebug
       - name: Install and launch on Android emulator
-        timeout-minutes: 12
+        timeout-minutes: 15
         uses: reactivecircus/android-emulator-runner@v2
         env:
           ANDROID_I_WANT_MY_TCG: "yes"
@@ -50,7 +50,8 @@ jobs:
           api-level: 35
           arch: x86_64
           profile: pixel_2
-          emulator-boot-timeout: 300
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect
           disable-animations: true
           script: bash .github/scripts/emulator-smoke.sh
       - name: Upload emulator diagnostics
