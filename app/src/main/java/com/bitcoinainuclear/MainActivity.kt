@@ -378,6 +378,7 @@ private fun TradeMathCalculator(
                     Text("TP1: ${priceText(target1)}    TP2: ${priceText(target2)}    TP3: ${priceText(target3)}", color = Green, fontSize = 12.sp)
                     Text("مسافة الوقف: ${String.format(Locale.US, "%.${instrument.priceDecimals}f", plan!!.stopDistance)} • الحركات: ${String.format(Locale.US, "%.1f", plan.stopTicks)} • العائد/المخاطرة إلى TP2: 1:${String.format(Locale.US, "%.2f", plan.rewardRisk ?: 0.0)}", color = Cyan, fontSize = 11.sp)
                     Text("رصيد التحليل الافتراضي: 100.00 USD • المخاطرة الافتراضية: 1% = ${String.format(Locale.US, "%.2f", plan.riskCash ?: 0.0)} USD", color = Cyan, fontSize = 11.sp)
+                    Text("رمز الوسيط المرجعي: ${instrument.brokerSymbol ?: "غير محدد"} • رمز مصدر السعر: ${instrument.feedSymbol ?: "غير متصل"}", color = Muted, fontSize = 10.sp)
                     val rawLots = plan.lots
                     val step = instrument.lotStep
                     val roundedLots = if (rawLots != null && step != null && step > 0.0) kotlin.math.floor(rawLots / step + 1e-9) * step else null
