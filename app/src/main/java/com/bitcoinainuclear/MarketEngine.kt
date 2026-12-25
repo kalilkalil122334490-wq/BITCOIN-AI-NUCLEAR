@@ -106,7 +106,7 @@ object MarketEngine {
             intervals, interval, selectedFrame.score, selectedFrame.adx, score,
             0.48 + recentStopLossStreak.coerceIn(0, 3) * 0.05
         )
-        val signal = if (selectedFrame.breakoutWarning != null) "WAIT" else gatedSignal
+        val candidateSignal = if (selectedFrame.breakoutWarning != null) "WAIT" else gatedSignal
         if (selectedFrame.breakoutWarning != null) evidence.add("تم تعليق التوصية بسبب تحذير مصيدة اختراق على الإطار المحدد")
         if (recentStopLossStreak > 0) evidence.add("سجل هذا السوق يتضمن ${recentStopLossStreak} وقف خسارة متتالية؛ رُفعت عتبة التأكيد لتجنب تكرار النمط")
         // This is an evidence-strength score, not a statistically calibrated win probability.
@@ -115,6 +115,18 @@ object MarketEngine {
         val atr = selectedFrame.atr?.takeIf { it.isFinite() && it > 0.0 }
             ?: (price * 0.005).takeIf { it.isFinite() && it > 0.0 }
             ?: throw IllegalStateException("ATR غير صالح؛ تم إيقاف التوصية")
+        val candidateStop = when (candidateSignal) {
+            "BUY" -> price - atr * 1.5
+            "SELL" -> price + atr * 1.5
+            else -> null
+        }
+        val riskBlocked = candidateStop != null && !PriceMathEngine.minimumLotWithinRisk(
+            price, candidateStop, 2, 100.0, 1.0,
+            MarketCatalog.find("BTCUSDT")?.contractUnitsPerLot,
+            MarketCatalog.find("BTCUSDT")?.minLot
+        )
+        val signal = if (riskBlocked) "WAIT" else candidateSignal
+        if (riskBlocked) warnings.add("تم منع الإشارة: الحد الأدنى لعقد الوسيط يتجاوز ميزانية المخاطرة 1 USD")
         val entry = if (signal == "WAIT") null else PriceMathEngine.normalize(price, 2)
         val stop = when (signal) {
             "BUY" -> price - atr * 1.5
@@ -191,7 +203,7 @@ object MarketEngine {
             intervals, interval, selectedFrame.score, selectedFrame.adx, score,
             0.48 + recentStopLossStreak.coerceIn(0, 3) * 0.05
         )
-        val signal = if (selectedFrame.breakoutWarning != null) "WAIT" else gatedSignal
+        val candidateSignal = if (selectedFrame.breakoutWarning != null) "WAIT" else gatedSignal
         val confidence = (50 + kotlin.math.abs(score) * 48).toInt().coerceIn(50, 95)
         val outlook = buildPredictiveOutlook(selected, selectedFrame, frames, null, null, quote.mid)
         val atr = selectedFrame.atr?.takeIf { it.isFinite() && it > 0.0 }
@@ -202,6 +214,17 @@ object MarketEngine {
             else -> 1.8
         }
         val decimals = instrument.priceDecimals
+        val candidateStop = when (candidateSignal) {
+            "BUY" -> quote.mid - atr * stopMultiple
+            "SELL" -> quote.mid + atr * stopMultiple
+            else -> null
+        }
+        val riskBlocked = candidateStop != null && !PriceMathEngine.minimumLotWithinRisk(
+            quote.mid, candidateStop, decimals, 100.0, 1.0,
+            instrument.contractUnitsPerLot, instrument.minLot
+        )
+        val signal = if (riskBlocked) "WAIT" else candidateSignal
+        if (riskBlocked) warnings.add("تم منع الإشارة: الحد الأدنى لعقد الوسيط يتجاوز ميزانية المخاطرة 1 USD")
         val entry = if (signal == "WAIT") null else PriceMathEngine.normalize(quote.mid, decimals)
         val stop = when (signal) {
             "BUY" -> quote.mid - atr * stopMultiple
