@@ -237,7 +237,7 @@ private fun BitcoinDashboard() {
 
     Surface(Modifier.fillMaxSize(), color = Navy) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            Modifier.fillMaxSize().then(if (showTradeJournal) Modifier else Modifier.verticalScroll(rememberScrollState())).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text("BITCOIN AI NUCLEAR", color = Cyan, fontSize = 22.sp, fontWeight = FontWeight.Black)
