@@ -117,8 +117,8 @@ private fun BitcoinDashboard() {
             refreshing = true
             try {
                 val fresh = withContext(Dispatchers.IO) {
-                    if (selectedSymbol == "BTCUSDT") MarketEngine.load(interval)
-                    else MarketEngine.loadExternal(selectedInstrument, interval)
+                    if (selectedSymbol == "BTCUSDT") MarketEngine.load(interval, TradeJournalStore.recentStopLossStreak(appContext, selectedSymbol))
+                    else MarketEngine.loadExternal(selectedInstrument, interval, TradeJournalStore.recentStopLossStreak(appContext, selectedSymbol))
                 }
                 snapshot = fresh
                 error = ""
@@ -137,8 +137,8 @@ private fun BitcoinDashboard() {
                 for (instrument in MarketCatalog.instruments) {
                     try {
                         val fresh = withContext(Dispatchers.IO) {
-                            if (instrument.symbol == "BTCUSDT") MarketEngine.load("15m")
-                            else MarketEngine.loadExternal(instrument, "15m")
+                            if (instrument.symbol == "BTCUSDT") MarketEngine.load("15m", TradeJournalStore.recentStopLossStreak(appContext, instrument.symbol))
+                            else MarketEngine.loadExternal(instrument, "15m", TradeJournalStore.recentStopLossStreak(appContext, instrument.symbol))
                         }
                         tradeSnapshots = tradeSnapshots + (instrument.symbol to fresh)
                         tradeCapturedAt = tradeCapturedAt + (instrument.symbol to System.currentTimeMillis())
