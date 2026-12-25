@@ -51,10 +51,22 @@ PY
 sleep 5
 adb shell uiautomator dump /data/local/tmp/recommendations.xml
 adb pull /data/local/tmp/recommendations.xml emulator-diagnostics/recommendations.xml
-for expected in "الصفقات والتوصيات" "التوصيات المباشرة" "التوصيات المعلقة" "السجل السابق" "آخر أحداث الصفقات" "هذه توصيات متابعة فقط"; do
+for expected in "الصفقات والتوصيات" "التوصيات المباشرة" "التوصيات المعلقة"; do
   if ! grep -Fq "$expected" emulator-diagnostics/recommendations.xml; then
     echo "Missing expected recommendations UI text: $expected"
     cat emulator-diagnostics/recommendations.xml
+    exit 1
+  fi
+done
+
+adb shell input swipe 540 1550 540 450 500
+sleep 2
+adb shell uiautomator dump /data/local/tmp/journal.xml
+adb pull /data/local/tmp/journal.xml emulator-diagnostics/journal.xml
+for expected in "السجل السابق" "آخر أحداث الصفقات" "هذه توصيات متابعة فقط"; do
+  if ! grep -Fq "$expected" emulator-diagnostics/journal.xml; then
+    echo "Missing expected local journal UI text: $expected"
+    cat emulator-diagnostics/journal.xml
     exit 1
   fi
 done
