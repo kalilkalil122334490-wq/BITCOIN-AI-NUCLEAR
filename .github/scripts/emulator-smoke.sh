@@ -70,7 +70,30 @@ for expected in "اختر السوق" "Bitcoin / USDT" "US Wall St 30" "US Nas 1
 done
 
 # Open the independent trades/recommendations screen and verify its content.
-adb_t 20 shell input tap 540 302
+# Locate the journal control from the rendered UI instead of assuming a
+# fixed emulator resolution or button position.
+tap_xy="$(python3 - "$DIAG/window.xml" <<'PY'
+import re, sys, xml.etree.ElementTree as ET
+root = ET.parse(sys.argv[1]).getroot()
+for node in root.iter("node"):
+    text = node.attrib.get("text", "")
+    desc = node.attrib.get("content-desc", "")
+    if "الصفقات والتوصيات" in text or "الصفقات والتوصيات" in desc:
+        bounds = node.attrib.get("bounds", "")
+        m = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
+        if m:
+            x1, y1, x2, y2 = map(int, m.groups())
+            print(f"{(x1+x2)//2} {(y1+y2)//2}")
+            break
+PY
+)"
+if [ -z "$tap_xy" ]; then
+  echo "Could not locate the trades/recommendations control in the startup UI" | tee "$DIAG/failure.txt"
+  cat "$DIAG/window.xml"
+  exit 1
+fi
+read -r tap_x tap_y <<< "$tap_xy"
+adb_t 20 shell input tap "$tap_x" "$tap_y"
 sleep 5
 {
   echo "Trade journal UI dump"
