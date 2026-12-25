@@ -46,7 +46,7 @@ object TradeJournalStore {
     private const val ENTRIES = "entries"
 
     fun load(context: Context): List<TradeJournalEntry> {
-        val array = JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ENTRIES, "[]"))
+        val array = JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ENTRIES, "[]") ?: "[]")
         return buildList {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
@@ -81,7 +81,7 @@ object TradeJournalStore {
         val ordered = if (snapshot.signal == "BUY") stop < entry && entry < t1 && t1 < t2 && t2 < t3
             else stop > entry && entry > t1 && t1 > t2 && t2 > t3
         if (!ordered) return
-        val array = JSONArray(prefs.getString(ENTRIES, "[]"))
+        val array = JSONArray(prefs.getString(ENTRIES, "[]") ?: "[]")
         array.put(JSONObject().put("market", instrument.symbol).put("signal", snapshot.signal)
             .put("entry", entry).put("stop", stop).put("target1", t1).put("target2", t2).put("target3", t3)
             .put("timestamp", System.currentTimeMillis()).put("validityMinutes", validityMinutes(timeframe))
