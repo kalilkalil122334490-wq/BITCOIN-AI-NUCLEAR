@@ -16,24 +16,24 @@ data class ProviderQuote(
     val ask: Double,
     val mid: Double,
     val timestampMillis: Long,
-    val source: String
+    val source: String,
+    val isLive: Boolean,
+    val marketState: String
 )
 
 object BiquoteMarketData {
     private const val BASE_URL = "https://biquote.io/api"
     private const val MAX_QUOTE_AGE_MS = 15_000L
+    private const val MAX_DISPLAY_QUOTE_AGE_MS = 604_800_000L
     private val supportedIntervals = setOf("1m", "5m", "15m", "30m", "1h", "4h", "1d")
 
     fun fetchQuote(instrument: MarketInstrument): ProviderQuote {
         require(instrument.candidateProvider == "biquote")
         val providerSymbol = requireNotNull(instrument.candidateSymbol)
-        val json = getJson("$BASE_URL/$providerSymbol?allowStale=false")
+        val json = getJson("$BASE_URL/$providerSymbol?allowStale=true")
         require(json.optString("symbol").equals(providerSymbol, ignoreCase = true)) { "Provider returned a different instrument" }
         val marketState = json.optString("marketState", "")
-        check(marketState.equals("open", ignoreCase = true)) {
-            "السوق مغلق أو لا توجد أسعار حية لـ ${instrument.displayName}"
-        }
-        check(!json.optBoolean("stale", true)) { "سعر ${instrument.displayName} قديم" }
+        val stale = json.optBoolean("stale", true)
 
         val bid = json.getDouble("bid")
         val ask = json.getDouble("ask")
@@ -42,11 +42,13 @@ object BiquoteMarketData {
         val now = System.currentTimeMillis()
         require(bid.isFinite() && ask.isFinite() && mid.isFinite() && bid > 0.0 && ask >= bid)
         require(mid in bid..ask) { "Provider mid is outside bid/ask" }
-        require(timestamp > 0L && timestamp <= now && now - timestamp <= MAX_QUOTE_AGE_MS) {
-            "سعر ${instrument.displayName} تجاوز حد حداثة البيانات"
+        require(timestamp > 0L && timestamp <= now && now - timestamp <= MAX_DISPLAY_QUOTE_AGE_MS) {
+            "آخر سعر معروف لـ ${instrument.displayName} أقدم من سبعة أيام"
         }
+        val isLive = marketState.equals("open", ignoreCase = true) &&
+            !stale && now - timestamp <= MAX_QUOTE_AGE_MS
         val source = json.optString("source").takeIf { it.isNotBlank() } ?: "biquote"
-        return ProviderQuote(providerSymbol, bid, ask, mid, timestamp, source)
+        return ProviderQuote(providerSymbol, bid, ask, mid, timestamp, source, isLive, marketState)
     }
 
     /** Chart-only series includes the current forming bar; never pass it to analysis. */
