@@ -98,6 +98,14 @@ jobs:
           emulator -list-avds | tee emulator-diagnostics/available-avds.txt
           grep -Fxq "ci-api35" emulator-diagnostics/available-avds.txt
           emulator -version
+          echo "Checking KVM device permissions:"
+          if [ ! -e /dev/kvm ]; then
+            echo "::error::This runner has no /dev/kvm device; x86_64 emulator cannot boot without hardware acceleration."
+            exit 1
+          fi
+          sudo chmod 666 /dev/kvm
+          ls -l /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
           nohup emulator -avd ci-api35 -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect -accel auto > emulator-diagnostics/emulator.log 2>&1 &
           echo $! > emulator-diagnostics/emulator.pid
           adb start-server
