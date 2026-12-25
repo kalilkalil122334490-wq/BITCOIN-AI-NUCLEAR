@@ -160,7 +160,7 @@ private fun BitcoinDashboard() {
             Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("BITCOIN AI NUCLEAR", color = Cyan, fontSize = 22.sp, fontWeight = FontWeight.Black)
+            Text("NUCLEAR", color = Cyan, fontSize = 22.sp, fontWeight = FontWeight.Black)
             Text("منصة تحليل متعددة الأسواق والأطر", color = Muted, fontSize = 13.sp)
             Text("اختر السوق", color = Cyan, fontWeight = FontWeight.Bold)
             Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -324,7 +324,7 @@ private fun BitcoinDashboard() {
                 }
             }
             Text("تنبيه المخاطر: التحليل آلي ومساند للقرار فقط. لا توجد أرباح مضمونة ولا يتم تنفيذ أوامر تداول.", color = Muted, fontSize = 10.sp)
-            Text("BITCOIN AI NUCLEAR • إصدار التطوير 0.3", color = Cyan, fontSize = 10.sp)
+            Text("NUCLEAR • إصدار التطوير 0.5", color = Cyan, fontSize = 10.sp)
         }
     }
     TradeRecommendationsDialog(
