@@ -38,7 +38,7 @@ data class TradeJournalEntry(
     val market: String, val signal: String,
     val entry: Double, val stop: Double,
     val target1: Double, val target2: Double, val target3: Double,
-    val timestampMillis: Long, val validityMinutes: Int, val timeframe: String
+    val timestampMillis: Long, val validityMinutes: Int, val timeframe: String, val outcome: String
 )
 
 object TradeJournalStore {
@@ -59,7 +59,7 @@ object TradeJournalStore {
                 if (market.isNotBlank() && signal in listOf("BUY", "SELL") &&
                     prices.all { it.isFinite() && it > 0.0 } && timestamp > 0L
                 ) add(TradeJournalEntry(market, signal, prices[0], prices[1], prices[2], prices[3],
-                    prices[4], timestamp, item.optInt("validityMinutes", 60), item.optString("timeframe", "15m")))
+                    prices[4], timestamp, item.optInt("validityMinutes", 60), item.optString("timeframe", "15m"), item.optString("outcome", "OPEN"))))
             }
         }
     }
@@ -85,10 +85,48 @@ object TradeJournalStore {
         array.put(JSONObject().put("market", instrument.symbol).put("signal", snapshot.signal)
             .put("entry", entry).put("stop", stop).put("target1", t1).put("target2", t2).put("target3", t3)
             .put("timestamp", System.currentTimeMillis()).put("validityMinutes", validityMinutes(timeframe))
-            .put("timeframe", timeframe))
+            .put("timeframe", timeframe).put("outcome", "OPEN"))
         val trimmed = JSONArray()
         for (i in (array.length() - 100).coerceAtLeast(0) until array.length()) trimmed.put(array.getJSONObject(i))
         prefs.edit().putString(ENTRIES, trimmed.toString()).putString(lastKey, snapshot.signal).apply()
+    }
+
+    fun evaluateOutcome(context: Context, instrument: MarketInstrument, currentPrice: Double) {
+        if (!currentPrice.isFinite() || currentPrice <= 0.0) return
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val array = JSONArray(prefs.getString(ENTRIES, "[]") ?: "[]")
+        val now = System.currentTimeMillis()
+        var changed = false
+        for (i in 0 until array.length()) {
+            val item = array.optJSONObject(i) ?: continue
+            if (item.optString("market") != instrument.symbol) continue
+            val outcome = item.optString("outcome", "OPEN")
+            if (outcome !in listOf("OPEN", "TP1_HIT", "TP2_HIT")) continue
+            val signal = item.optString("signal")
+            val stop = item.optDouble("stop", Double.NaN)
+            val t1 = item.optDouble("target1", Double.NaN)
+            val t2 = item.optDouble("target2", Double.NaN)
+            val t3 = item.optDouble("target3", Double.NaN)
+            val timestamp = item.optLong("timestamp", 0L)
+            val expiry = timestamp + item.optInt("validityMinutes", 60) * 60_000L
+            val next = when {
+                signal == "BUY" && currentPrice <= stop -> "STOP_HIT"
+                signal == "SELL" && currentPrice >= stop -> "STOP_HIT"
+                signal == "BUY" && currentPrice >= t3 -> "TP3_HIT"
+                signal == "SELL" && currentPrice <= t3 -> "TP3_HIT"
+                signal == "BUY" && currentPrice >= t2 -> "TP2_HIT"
+                signal == "SELL" && currentPrice <= t2 -> "TP2_HIT"
+                signal == "BUY" && currentPrice >= t1 -> "TP1_HIT"
+                signal == "SELL" && currentPrice <= t1 -> "TP1_HIT"
+                now >= expiry -> "EXPIRED"
+                else -> outcome
+            }
+            if (next != outcome) {
+                item.put("outcome", next).put("outcomeUpdated", now)
+                changed = true
+            }
+        }
+        if (changed) prefs.edit().putString(ENTRIES, array.toString()).apply()
     }
 }
 
@@ -185,12 +223,13 @@ fun TradeRecommendationsDialog(
                     Text("${name} • ${item.signal} • ${turkeyTime(item.timestampMillis)}", color = Color.White, fontSize = 11.sp)
                     Text("دخول ${price(item.entry)} • وقف ${price(item.stop)} • TP1 ${price(item.target1)} • TP2 ${price(item.target2)} • TP3 ${price(item.target3)}",
                         color = Color(0xFF9BAAC1), fontSize = 10.sp)
+                    Text("نتيجة المتابعة السعرية: ${outcomeLabel(item.outcome)}", color = Color(0xFFFFC66D), fontSize = 10.sp)
                 }
                 Divider(color = Color(0xFF52627A))
                 Text("آخر أحداث الصفقات", color = Color(0xFF54D6E8), fontWeight = FontWeight.Bold)
                 if (journal.isEmpty()) Text("لا توجد أحداث مسجلة بعد.", color = Color(0xFF9BAAC1), fontSize = 11.sp)
                 else journal.takeLast(5).asReversed().forEach {
-                    Text("${it.market} • ${it.signal} • ${turkeyTime(it.timestampMillis)}", color = Color.LightGray, fontSize = 10.sp)
+                    Text("${it.market} • ${it.signal} • ${outcomeLabel(it.outcome)} • ${turkeyTime(it.timestampMillis)}", color = Color.LightGray, fontSize = 10.sp)
                 }
                 Text("هذه توصيات متابعة فقط؛ لا تُرسل أوامر إلى الوسيط.", color = Color(0xFFFFC66D), fontSize = 10.sp)
             }
@@ -206,3 +245,13 @@ private fun turkeyTime(timestamp: Long): String =
     }.format(Date(timestamp))
 
 private fun price(value: Double): String = String.format(Locale.US, "%.2f", value)
+
+
+private fun outcomeLabel(value: String): String = when (value) {
+    "TP1_HIT" -> "تحقق الهدف الأول سعرياً"
+    "TP2_HIT" -> "تحقق الهدف الثاني سعرياً"
+    "TP3_HIT" -> "تحقق الهدف الثالث سعرياً"
+    "STOP_HIT" -> "وصل السعر إلى وقف الإبطال"
+    "EXPIRED" -> "انتهت صلاحية الإشارة"
+    else -> "قيد المتابعة"
+}
