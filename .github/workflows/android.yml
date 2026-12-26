@@ -65,6 +65,7 @@ jobs:
           path: emulator-diagnostics/
           if-no-files-found: ignore
       - name: Upload APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: BITCOIN-AI-NUCLEAR-debug-apk
