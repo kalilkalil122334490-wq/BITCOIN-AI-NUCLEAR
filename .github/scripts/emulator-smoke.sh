@@ -6,7 +6,7 @@ PKG="com.bitcoinainuclear"
 ACTIVITY="$PKG/.MainActivity"
 
 mkdir -p emulator-diagnostics
-adb devices -l | tee emulator-diagnostics/devices.txt
+timeout 15s adb devices -l | tee emulator-diagnostics/devices.txt
 if ! timeout 120s adb wait-for-device; then
   echo "Emulator did not become available within 120 seconds"
   adb devices -l | tee emulator-diagnostics/devices-timeout.txt || true
@@ -25,20 +25,20 @@ if [ "$booted" -ne 1 ]; then
   timeout 10s adb shell getprop sys.boot_completed > emulator-diagnostics/boot-status.txt 2>&1 || true
   exit 1
 fi
-adb install -r "$APK"
-adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
-adb shell am force-stop "$PKG"
-adb shell am start -n "$ACTIVITY"
+timeout 60s adb install -r "$APK"
+timeout 20s adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
+timeout 20s adb shell am force-stop "$PKG"
+timeout 30s adb shell am start -n "$ACTIVITY"
 sleep 25
 
-adb logcat -d -t 2500 > emulator-diagnostics/logcat.txt
+timeout 30s adb logcat -d -t 2500 > emulator-diagnostics/logcat.txt
 if grep -E "FATAL EXCEPTION|Process: $PKG" emulator-diagnostics/logcat.txt; then
   echo "App crashed during emulator startup"
   exit 1
 fi
 
 timeout 30s adb shell uiautomator dump /data/local/tmp/window.xml
-adb pull /data/local/tmp/window.xml emulator-diagnostics/window.xml
+timeout 30s adb pull /data/local/tmp/window.xml emulator-diagnostics/window.xml
 for expected in "NUCLEAR" "اختر السوق" "Bitcoin / USDT" "US Wall St 30" "US Nas 100" "فتح شاشة الصفقات والتوصيات"; do
   if ! grep -Fq "$expected" emulator-diagnostics/window.xml; then
     echo "Missing expected startup UI text: $expected"
@@ -62,11 +62,11 @@ match = re.fullmatch(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", bounds)
 if not match:
     raise SystemExit(f"Invalid button bounds: {bounds}")
 x1, y1, x2, y2 = map(int, match.groups())
-subprocess.run(["adb", "shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2)], check=True)
+subprocess.run(["timeout", "20s", "adb", "shell", "input", "tap", str((x1 + x2) // 2), str((y1 + y2) // 2)], check=True, timeout=25)
 PY
 sleep 5
 timeout 30s adb shell uiautomator dump /data/local/tmp/recommendations.xml
-adb pull /data/local/tmp/recommendations.xml emulator-diagnostics/recommendations.xml
+timeout 30s adb pull /data/local/tmp/recommendations.xml emulator-diagnostics/recommendations.xml
 for expected in "الصفقات والتوصيات" "التوصيات المباشرة" "التوصيات المعلقة"; do
   if ! grep -Fq "$expected" emulator-diagnostics/recommendations.xml; then
     echo "Missing expected recommendations UI text: $expected"
@@ -75,10 +75,10 @@ for expected in "الصفقات والتوصيات" "التوصيات المبا
   fi
 done
 
-adb shell input swipe 540 1550 540 450 500
+timeout 20s adb shell input swipe 540 1550 540 450 500
 sleep 2
 timeout 30s adb shell uiautomator dump /data/local/tmp/journal.xml
-adb pull /data/local/tmp/journal.xml emulator-diagnostics/journal.xml
+timeout 30s adb pull /data/local/tmp/journal.xml emulator-diagnostics/journal.xml
 for expected in "السجل السابق" "آخر أحداث الصفقات" "هذه توصيات متابعة فقط"; do
   if ! grep -Fq "$expected" emulator-diagnostics/journal.xml; then
     echo "Missing expected local journal UI text: $expected"
