@@ -13,6 +13,7 @@ class MarketCatalogTest {
         assertEquals("USTEC", MarketCatalog.find("NAS100USD")?.candidateSymbol)
         assertEquals("US100", MarketCatalog.find("NAS100USD")?.brokerSymbol)
         assertEquals("BTCUSD", MarketCatalog.find("BTCUSDT")?.brokerSymbol)
+        assertEquals(true, MarketCatalog.find("BTCUSDT")?.providerNote?.contains("لا يطابق بالضرورة سعر BTCUSD") == true)
     }
 
     @Test
