@@ -39,6 +39,7 @@ object MarketCatalog {
             feed = MarketFeed.BINANCE_SPOT,
             feedSymbol = "BTCUSDT",
             brokerSymbol = "BTCUSD",
+            providerNote = "سعر BTCUSDT من Binance Spot استرشادي فقط؛ لا يطابق بالضرورة سعر BTCUSD أو السبريد لدى JustMarkets، ولا يُستخدم كسعر تنفيذ للوسيط.",
             contractUnitsPerLot = 1.0,
             minLot = 0.01,
             lotStep = 0.01,
