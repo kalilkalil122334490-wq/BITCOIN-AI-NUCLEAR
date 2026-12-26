@@ -56,7 +56,7 @@ jobs:
           arch: x86_64
           profile: pixel_2
           emulator-boot-timeout: 300
-          script: bash .github/scripts/emulator-smoke.sh
+          script: timeout 10m bash .github/scripts/emulator-smoke.sh
       - name: Upload emulator diagnostics
         if: always()
         uses: actions/upload-artifact@v4
