@@ -71,6 +71,7 @@ private fun BitcoinDashboard() {
     var tradeRefreshKey by remember { mutableStateOf(0) }
     var tradeSnapshots by remember { mutableStateOf<Map<String, MarketSnapshot>>(emptyMap()) }
     var tradeCapturedAt by remember { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var tradeErrors by remember { mutableStateOf<Map<String, String>>(emptyMap()) }
     var tradeJournal by remember { mutableStateOf(TradeJournalStore.load(appContext)) }
 
     LaunchedEffect(selectedSymbol) {
@@ -142,12 +143,15 @@ private fun BitcoinDashboard() {
                         }
                         tradeSnapshots = tradeSnapshots + (instrument.symbol to fresh)
                         tradeCapturedAt = tradeCapturedAt + (instrument.symbol to System.currentTimeMillis())
+                        tradeErrors = tradeErrors - instrument.symbol
                         TradeJournalStore.recordSignal(appContext, fresh, instrument, "15m")
                         TradeJournalStore.evaluateOutcome(appContext, instrument, fresh.price)
                         tradeJournal = TradeJournalStore.load(appContext)
-                    } catch (_: Exception) {
-                        tradeSnapshots = tradeSnapshots - instrument.symbol
-                        tradeCapturedAt = tradeCapturedAt - instrument.symbol
+                    } catch (e: Exception) {
+                        // Preserve the last successful snapshot, but never treat it as live after a failed refresh.
+                        // A failure in one market must not erase another market's result.
+                        val message = (e.message ?: "تعذر تحديث بيانات السوق").take(220)
+                        tradeErrors = tradeErrors + (instrument.symbol to message)
                     }
                 }
                 delay(300_000)
@@ -331,6 +335,7 @@ private fun BitcoinDashboard() {
         show = showTradeDialog,
         snapshots = tradeSnapshots,
         capturedAt = tradeCapturedAt,
+        errors = tradeErrors,
         journal = tradeJournal,
         onDismiss = { showTradeDialog = false },
         onRefresh = { tradeRefreshKey++ }

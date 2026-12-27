@@ -150,6 +150,7 @@ fun TradeRecommendationsDialog(
     show: Boolean,
     snapshots: Map<String, MarketSnapshot>,
     capturedAt: Map<String, Long>,
+    errors: Map<String, String>,
     journal: List<TradeJournalEntry>,
     onDismiss: () -> Unit,
     onRefresh: () -> Unit
@@ -171,12 +172,14 @@ fun TradeRecommendationsDialog(
                 MarketCatalog.instruments.forEach { instrument ->
                     val snapshot = snapshots[instrument.symbol]
                     val captured = capturedAt[instrument.symbol] ?: 0L
+                    val updateError = errors[instrument.symbol]
                     val minutes = validityMinutes("15m")
                     val remaining = (captured + minutes * 60_000L - now).coerceAtLeast(0L)
                     val complete = snapshot != null && snapshot.signal in listOf("BUY", "SELL") &&
                         snapshot.entry != null && snapshot.stop != null && snapshot.target1 != null &&
                         snapshot.target2 != null && snapshot.target3 != null
-                    val active = complete && remaining > 0L
+                    // Never keep an old signal actionable after its latest refresh has failed.
+                    val active = complete && remaining > 0L && updateError == null
                     Card(colors = CardDefaults.cardColors(containerColor = Color(0xFF151F33)), modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(11.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(instrument.displayName, color = Color.White, fontWeight = FontWeight.Bold)
@@ -211,11 +214,19 @@ fun TradeRecommendationsDialog(
                                     color = Color(0xFF54D6E8), fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             } else {
                                 val reason = when {
-                                    snapshot == null -> "بانتظار اكتمال بيانات السوق الحية."
+                                    updateError != null -> "تعذر تحديث هذا السوق: $updateError"
+                                    snapshot == null -> "بانتظار أول تحميل لبيانات السوق الحية."
                                     complete && remaining <= 0L -> "انتهت صلاحية الخطة؛ لا تعرض كتوصية مباشرة."
                                     else -> "لا توجد خطة مباشرة صالحة حالياً لهذا السوق."
                                 }
-                                Text(reason, color = Color(0xFF9BAAC1), fontSize = 11.sp)
+                                Text(reason, color = if (updateError != null) Color(0xFFFFC66D) else Color(0xFF9BAAC1), fontSize = 11.sp)
+                                if (snapshot != null && updateError != null) {
+                                    Text("آخر تحليل محفوظ: ${snapshot.updated} — موقوف مؤقتاً حتى نجاح التحديث.", color = Color(0xFF9BAAC1), fontSize = 10.sp)
+                                }
+                                if (snapshot != null && snapshot.signal == "WAIT" && updateError == null) {
+                                    snapshot.reasons.take(3).forEach { Text("• $it", color = Color(0xFF9BAAC1), fontSize = 10.sp) }
+                                    snapshot.warnings.take(2).forEach { Text("تنبيه: $it", color = Color(0xFFFFC66D), fontSize = 10.sp) }
+                                }
                             }
                         }
                     }

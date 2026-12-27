@@ -25,20 +25,37 @@ timeout 60s adb install -r "$APK"
 timeout 20s adb shell pm grant "$PKG" android.permission.POST_NOTIFICATIONS || true
 timeout 20s adb shell am force-stop "$PKG"
 timeout 30s adb shell am start -n "$ACTIVITY"
-sleep 20
+
+# Wait for the app's first real window draw, not merely a live process or
+# splash-screen ActivityRecord. This catches slow startup and stuck splash UI.
+drawn=0
+for attempt in $(seq 1 60); do
+  timeout 20s adb shell dumpsys activity activities > emulator-diagnostics/activities.txt
+  if grep -Eq 'reportedDrawn=true|mReportedDrawn=true' emulator-diagnostics/activities.txt; then
+    drawn=1
+    break
+  fi
+  sleep 2
+done
 
 # Verify the process and foreground activity without UIAutomator.
 # UIAutomator's accessibility dump was exhausting the hosted emulator and
 # terminating the smoke-test process with exit code 137.
 timeout 20s adb shell pidof "$PKG" | tee emulator-diagnostics/app-pid.txt
-timeout 30s adb shell dumpsys activity activities > emulator-diagnostics/activities.txt
 if ! grep -Fq "$ACTIVITY" emulator-diagnostics/activities.txt; then
   echo "MainActivity is not present in the activity stack"
   tail -100 emulator-diagnostics/activities.txt
   exit 1
 fi
+if [ "$drawn" -ne 1 ]; then
+  echo "MainActivity never reported its first frame within 120 seconds"
+  tail -100 emulator-diagnostics/activities.txt
+  timeout 30s adb logcat -d -t 2500 > emulator-diagnostics/logcat.txt
+  timeout 30s adb exec-out screencap -p > emulator-diagnostics/home-screen.png || true
+  exit 1
+fi
 
-timeout 30s adb logcat -d -t 1500 > emulator-diagnostics/logcat.txt
+timeout 30s adb logcat -d -t 2500 > emulator-diagnostics/logcat.txt
 if grep -E "FATAL EXCEPTION|Process: $PKG" emulator-diagnostics/logcat.txt; then
   echo "App crashed during emulator startup"
   exit 1
