@@ -46,7 +46,13 @@ object TradeJournalStore {
     private const val ENTRIES = "entries"
 
     fun load(context: Context): List<TradeJournalEntry> {
-        val array = JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ENTRIES, "[]") ?: "[]")
+        // Corrupt or partially written local preferences must never crash app startup.
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ENTRIES, "[]") ?: "[]"
+        val array = try {
+            JSONArray(raw)
+        } catch (_: Exception) {
+            return emptyList()
+        }
         return buildList {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
