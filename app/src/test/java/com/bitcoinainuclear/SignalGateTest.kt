@@ -10,16 +10,17 @@ class SignalGateTest {
         required.map { SignalFrameState(it, scores[it] ?: 0.0) }
 
     @Test
-    fun consensusCanConfirmWithFiveAlignedFramesWhenOneIsMissing() {
+    fun missingDailyFrameBlocksConsensus() {
         val states = frames(mapOf(
             "1m" to 0.35, "5m" to 0.40, "15m" to 0.50,
             "30m" to 0.25, "1h" to 0.30, "4h" to 0.45
         )).filterNot { it.interval == "1d" }
-        assertEquals("BULLISH", evaluateMultiTimeframeConsensus(states, required))
+        assertEquals("WAIT", evaluateMultiTimeframeConsensus(states, required))
+        assertEquals("WAIT", evaluateSignalGate(states, required, "15m", 0.50, 22.0, 0.62))
     }
 
     @Test
-    fun consensusRequiresFiveDirectionalFramesAndOneHigherFrame() {
+    fun consensusRequiresFiveDirectionalFramesAndHigherFrameConfirmation() {
         val states = frames(mapOf(
             "1m" to 0.35, "5m" to 0.40, "15m" to 0.50,
             "30m" to 0.0, "1h" to 0.0, "4h" to 0.45, "1d" to 0.40
@@ -28,7 +29,7 @@ class SignalGateTest {
     }
 
     @Test
-    fun buyRequiresFiveFramesAndBothHigherFrames() {
+    fun buyRequiresFiveAlignedFramesAndAllSevenFramesPresent() {
         val states = frames(mapOf(
             "1m" to 0.35, "5m" to 0.40, "15m" to 0.50,
             "30m" to 0.0, "1h" to 0.0, "4h" to 0.45, "1d" to 0.40
@@ -55,16 +56,7 @@ class SignalGateTest {
     }
 
     @Test
-    fun fewerThanFiveAvailableFramesWait() {
-        val states = frames(mapOf(
-            "1m" to 0.35, "5m" to 0.40, "15m" to 0.50,
-            "30m" to 0.25, "1h" to 0.30, "4h" to 0.45
-        )).filter { it.interval in setOf("1m", "5m", "15m", "4h") }
-        assertEquals("WAIT", evaluateSignalGate(states, required, "15m", 0.50, 22.0, 0.62))
-    }
-
-    @Test
-    fun oneHigherTimeframeCanConfirmWithoutTheOther() {
+    fun opposingDailyFrameDoesNotEraseFiveFrameDirectionalMajority() {
         val states = frames(mapOf(
             "1m" to 0.35, "5m" to 0.40, "15m" to 0.50,
             "30m" to 0.25, "1h" to 0.30, "4h" to 0.45, "1d" to -0.40
@@ -92,7 +84,7 @@ class SignalGateTest {
     }
 
     @Test
-    fun sellRequiresFiveFramesAndBothHigherFrames() {
+    fun sellRequiresFiveAlignedFramesAndHigherFrameConfirmation() {
         val states = frames(mapOf(
             "1m" to -0.35, "5m" to -0.40, "15m" to -0.50,
             "30m" to -0.25, "1h" to -0.30, "4h" to -0.45, "1d" to -0.40
