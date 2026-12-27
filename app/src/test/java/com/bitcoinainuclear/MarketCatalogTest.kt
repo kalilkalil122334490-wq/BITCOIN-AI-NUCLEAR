@@ -17,12 +17,12 @@ class MarketCatalogTest {
     }
 
     @Test
-    fun publishedBrokerContractTermsArePresentForRiskSizing() {
+    fun unverifiedBrokerContractTermsAreNotInventedForRiskSizing() {
         MarketCatalog.instruments.forEach { instrument ->
-            assertEquals(1.0, instrument.contractUnitsPerLot!!, 0.0)
-            assertEquals(0.01, instrument.minLot!!, 0.0)
-            assertEquals(0.01, instrument.lotStep!!, 0.0)
-            assertEquals(100.0, instrument.maxLot!!, 0.0)
+            assertEquals(null, instrument.contractUnitsPerLot)
+            assertEquals(null, instrument.minLot)
+            assertEquals(null, instrument.lotStep)
+            assertEquals(null, instrument.maxLot)
         }
     }
 
