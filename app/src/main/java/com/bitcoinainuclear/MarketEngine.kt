@@ -249,7 +249,7 @@ object MarketEngine {
             mathCheck?.let { add("هندسة السعر: ${String.format(Locale.US, "%.1f", it.stopTicks)} حركة وقف • R:R إلى TP2 = ${String.format(Locale.US, "%.2f", it.rewardRisk ?: 0.0)}") }
             add("مصدر السعر والشموع: ${quote.source}")
             add("اتجاه الإطار المحدد: ${selectedFrame.trend}")
-            add("توافق الأطر المتاحة: ${frames.size}/${intervals.size} — يلزم خمسة أطر متوافقة وإطار أعلى واحد على الأقل")
+            add("توافق الأطر: ${frames.size}/${intervals.size} — يلزم اكتمال M1 إلى D1 وخمسة أطر اتجاهية وإطار أعلى مؤكد")
         }
         selectedFrame.rsi?.let { reasons.add("RSI: ${"%.1f".format(Locale.US, it)}") }
         if (signal == "WAIT") reasons.add("الأدلة غير كافية أو متعارضة؛ لا توجد صفقة")
@@ -275,7 +275,7 @@ object MarketEngine {
             val complete = intervals.all { required -> frames.any { it.interval == required } }
             val direction = if (complete) "ترقّب — الأطر الزمنية غير متوافقة" else "انتظار اكتمال الأطر الزمنية"
             val reason = if (complete)
-                "الأطر مكتملة لكن لا يوجد توافق كافٍ بين خمسة أطر وH4 وD1"
+                "الأطر مكتملة لكن لا يوجد توافق كافٍ بين خمسة أطر وإطار H4 أو D1"
             else
                 "البيانات المكتملة: ${frames.size}/${intervals.size} إطاراً؛ لا يصدر سيناريو قبل اكتمالها"
             return PredictiveOutlook(
