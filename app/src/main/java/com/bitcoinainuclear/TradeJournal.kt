@@ -80,7 +80,11 @@ object TradeJournalStore {
             prefs.edit().putString(lastKey, "WAIT").apply()
             return
         }
-        if (snapshot.signal == previous) return
+        val existingActive = load(context).lastOrNull {
+            it.market == instrument.symbol && it.timeframe == timeframe &&
+                it.outcome in listOf("OPEN", "TP1_HIT", "TP2_HIT")
+        }
+        if (snapshot.signal == previous && existingActive != null) return
         val entry = snapshot.entry ?: return
         val stop = snapshot.stop ?: return
         val t1 = snapshot.target1 ?: return
@@ -173,8 +177,7 @@ fun TradeRecommendationsDialog(
                     val captured = capturedAt[instrument.symbol] ?: 0L
                     val minutes = validityMinutes("15m")
                     val issuedAt = journal.lastOrNull {
-                        it.market == instrument.symbol && it.signal == snapshot?.signal &&
-                            it.timeframe == "15m" && it.outcome in listOf("OPEN", "TP1_HIT", "TP2_HIT")
+                        it.market == instrument.symbol && it.signal == snapshot?.signal && it.timeframe == "15m"
                     }?.timestampMillis ?: captured
                     val remaining = (issuedAt + minutes * 60_000L - now).coerceAtLeast(0L)
                     val complete = snapshot != null && snapshot.signal in listOf("BUY", "SELL") &&
