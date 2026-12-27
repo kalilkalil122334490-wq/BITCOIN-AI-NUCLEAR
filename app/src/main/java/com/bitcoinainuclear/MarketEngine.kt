@@ -120,13 +120,10 @@ object MarketEngine {
             "SELL" -> price + atr * 1.5
             else -> null
         }
-        val riskBlocked = candidateStop != null && !PriceMathEngine.minimumLotWithinRisk(
-            price, candidateStop, 2, 100.0, 1.0,
-            MarketCatalog.find("BTCUSDT")?.contractUnitsPerLot,
-            MarketCatalog.find("BTCUSDT")?.minLot
-        )
-        val signal = if (riskBlocked) "WAIT" else candidateSignal
-        if (riskBlocked) warnings.add("تم منع الإشارة: الحد الأدنى لعقد الوسيط يتجاوز ميزانية المخاطرة 1 USD")
+        // No account balance, broker contract size, minimum lot or execution costs are verified here.
+        // Keep the market-analysis signal separate; never invent a tradable lot size or risk budget.
+        val signal = candidateSignal
+        if (signal != "WAIT") warnings.add("حجم العقد غير محسوب: رصيد الحساب ومواصفات عقد الوسيط وتكاليف التنفيذ غير متصلة أو غير مؤكدة")
         val entry = if (signal == "WAIT") null else PriceMathEngine.normalize(price, 2)
         val stop = when (signal) {
             "BUY" -> price - atr * 1.5
@@ -219,12 +216,9 @@ object MarketEngine {
             "SELL" -> quote.mid + atr * stopMultiple
             else -> null
         }
-        val riskBlocked = candidateStop != null && !PriceMathEngine.minimumLotWithinRisk(
-            quote.mid, candidateStop, decimals, 100.0, 1.0,
-            instrument.contractUnitsPerLot, instrument.minLot
-        )
-        val signal = if (riskBlocked) "WAIT" else candidateSignal
-        if (riskBlocked) warnings.add("تم منع الإشارة: الحد الأدنى لعقد الوسيط يتجاوز ميزانية المخاطرة 1 USD")
+        // Indicative third-party quotes and unverified contract terms cannot support real lot sizing.
+        val signal = candidateSignal
+        if (signal != "WAIT") warnings.add("حجم العقد غير محسوب: مواصفات عقد الوسيط وتكاليف التنفيذ غير مؤكدة، والسعر استرشادي")
         val entry = if (signal == "WAIT") null else PriceMathEngine.normalize(quote.mid, decimals)
         val stop = when (signal) {
             "BUY" -> quote.mid - atr * stopMultiple
