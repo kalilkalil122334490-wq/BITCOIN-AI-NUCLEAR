@@ -76,13 +76,6 @@ object SignalNotifications {
         fun price(value: Double): String =
             String.format(Locale.US, "%,.${instrument.priceDecimals}f", value)
 
-        val sizing = runCatching {
-            PriceMathEngine.calculate(entry, stop, target2, instrument.priceDecimals, 100.0, 1.0, instrument.contractUnitsPerLot)
-        }.getOrNull()
-        val rawLots = sizing?.lots
-        val step = instrument.lotStep
-        val roundedLots = if (rawLots != null && step != null && step > 0.0)
-            kotlin.math.floor(rawLots / step + 1e-9) * step else null
         val body = buildString {
             append("السعر: ").append(instrument.quoteCurrency).append(' ').append(price(snapshot.price))
             append(" • قوة توافق الأدلة: ").append(snapshot.confidence).append("%")
@@ -92,12 +85,7 @@ object SignalNotifications {
             append("\nالهدف الثاني TP2: ").append(instrument.quoteCurrency).append(' ').append(price(target2))
             append("\nالهدف الثالث/الخروج النهائي TP3: ").append(instrument.quoteCurrency).append(' ').append(price(target3))
             append("\nالعائد إلى المخاطرة حتى TP2: 1:").append(String.format(Locale.US, "%.2f", reward / risk))
-            append("\nرصيد التحليل الافتراضي: 100 USD • المخاطرة: ").append(String.format(Locale.US, "%.2f", sizing?.riskCash ?: 1.0)).append(" USD")
-            if (roundedLots != null && (instrument.minLot == null || roundedLots >= instrument.minLot)) {
-                append("\nحجم اللوت الاسترشادي: ").append(String.format(Locale.US, "%.2f", roundedLots.coerceAtMost(instrument.maxLot ?: roundedLots)))
-            } else {
-                append("\nحجم اللوت: أقل من الحد الأدنى أو غير محدد؛ لا تعتمد كمية تنفيذ.")
-            }
+            append("\nحجم اللوت والمخاطرة النقدية: غير محسوبين؛ رصيد الحساب ومواصفات عقد الوسيط وقيمة النقطة والسبريد والعمولة غير موثقة.")
             append("\nالصلاحية المرجعية: 60 دقيقة • الإطار: 15m")
             append("\nالخطة: تخفيف جزئي عند TP1 وTP2 وإغلاق المتبقي عند TP3 أو وقف الخسارة.")
             append("\nوقت الإشارة (تركيا): ").append(snapshot.updated)
