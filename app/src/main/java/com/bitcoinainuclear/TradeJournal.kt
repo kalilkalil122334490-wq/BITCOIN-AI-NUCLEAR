@@ -172,7 +172,11 @@ fun TradeRecommendationsDialog(
                     val snapshot = snapshots[instrument.symbol]
                     val captured = capturedAt[instrument.symbol] ?: 0L
                     val minutes = validityMinutes("15m")
-                    val remaining = (captured + minutes * 60_000L - now).coerceAtLeast(0L)
+                    val issuedAt = journal.lastOrNull {
+                        it.market == instrument.symbol && it.signal == snapshot?.signal &&
+                            it.timeframe == "15m" && it.outcome in listOf("OPEN", "TP1_HIT", "TP2_HIT")
+                    }?.timestampMillis ?: captured
+                    val remaining = (issuedAt + minutes * 60_000L - now).coerceAtLeast(0L)
                     val complete = snapshot != null && snapshot.signal in listOf("BUY", "SELL") &&
                         snapshot.entry != null && snapshot.stop != null && snapshot.target1 != null &&
                         snapshot.target2 != null && snapshot.target3 != null
@@ -191,7 +195,7 @@ fun TradeRecommendationsDialog(
                                 } ?: "—"
                                 Text("الدخول: ${p(s.entry)} • الوقف: ${p(s.stop)}", color = Color.White, fontSize = 11.sp)
                                 Text("TP1: ${p(s.target1)} • TP2: ${p(s.target2)} • TP3: ${p(s.target3)}", color = Color(0xFF55D6A0), fontSize = 11.sp)
-                                Text("وقت الإشارة: ${turkeyTime(captured)} • الصلاحية: ${minutes} دقيقة", color = Color.LightGray, fontSize = 10.sp)
+                                Text("وقت الإشارة: ${turkeyTime(issuedAt)} • الصلاحية: ${minutes} دقيقة", color = Color.LightGray, fontSize = 10.sp)
                                 Text("حجم اللوت والمخاطرة النقدية غير متاحين حتى التحقق من رصيد الحساب ومواصفات عقد الوسيط والسبريد والعمولة.",
                                     color = Color(0xFFFFC66D), fontSize = 10.sp)
                                 Text("مصدر السعر: ${s.source} • آخر تحديث: ${s.updated}",
