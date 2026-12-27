@@ -35,8 +35,6 @@ private val Cyan = Color(0xFF54D6E8)
 private val Green = Color(0xFF55D6A0)
 private val Red = Color(0xFFFF6B75)
 private val Muted = Color(0xFF9BAAC1)
-private const val DEFAULT_ACCOUNT_BALANCE_USD = 100.0
-private const val DEFAULT_RISK_PERCENT = 1.0
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -353,7 +351,7 @@ private fun TradeMathCalculator(
     val target2 = snapshot?.target2
     val target3 = snapshot?.target3
     val plan = if (snapshot != null && entry != null && stop != null && target2 != null && snapshot.signal in listOf("BUY", "SELL")) {
-        runCatching { PriceMathEngine.calculate(entry, stop, target2, instrument.priceDecimals, DEFAULT_ACCOUNT_BALANCE_USD, DEFAULT_RISK_PERCENT, instrument.contractUnitsPerLot) }.getOrNull()
+        runCatching { PriceMathEngine.calculate(entry, stop, target2, instrument.priceDecimals, null, null, null) }.getOrNull()
     } else null
     val orderedTargets = target1 != null && target2 != null && target3 != null &&
         (if (snapshot?.signal == "BUY") stop!! < entry!! && entry < target1 && target1 < target2 && target2 < target3
@@ -380,17 +378,9 @@ private fun TradeMathCalculator(
                     Text("الدخول: ${priceText(entry)}    وقف الخسارة: ${priceText(stop)}", color = Color.White, fontSize = 12.sp)
                     Text("TP1: ${priceText(target1)}    TP2: ${priceText(target2)}    TP3: ${priceText(target3)}", color = Green, fontSize = 12.sp)
                     Text("مسافة الوقف: ${String.format(Locale.US, "%.${instrument.priceDecimals}f", plan!!.stopDistance)} • الحركات: ${String.format(Locale.US, "%.1f", plan.stopTicks)} • العائد/المخاطرة إلى TP2: 1:${String.format(Locale.US, "%.2f", plan.rewardRisk ?: 0.0)}", color = Cyan, fontSize = 11.sp)
-                    Text("رصيد التحليل الافتراضي: 100.00 USD • المخاطرة الافتراضية: 1% = ${String.format(Locale.US, "%.2f", plan.riskCash ?: 0.0)} USD", color = Cyan, fontSize = 11.sp)
+                    Text("حجم العقد واللوت غير متاحين: لم تُتحقق مواصفات العقد والحد الأدنى والعمولة والسبريد من حساب الوسيط.", color = Color(0xFFFFC66D), fontSize = 11.sp)
                     Text("رمز الوسيط المرجعي: ${instrument.brokerSymbol ?: "غير محدد"} • رمز مصدر السعر: ${instrument.feedSymbol ?: "غير متصل"}", color = Muted, fontSize = 10.sp)
-                    val rawLots = plan.lots
-                    val step = instrument.lotStep
-                    val roundedLots = if (rawLots != null && step != null && step > 0.0) kotlin.math.floor(rawLots / step + 1e-9) * step else null
-                    when {
-                        roundedLots == null -> Text("حجم العقد غير محدد؛ لا يتم تخمين اللوت.", color = Muted, fontSize = 10.sp)
-                        instrument.minLot != null && roundedLots < instrument.minLot -> Text("حجم الصفقة المحسوب أقل من الحد الأدنى ${instrument.minLot} lot؛ لا توجد كمية صالحة ضمن مخاطرة 1%.", color = Color(0xFFFFC66D), fontSize = 10.sp)
-                        else -> Text("حجم الصفقة الاسترشادي: ${String.format(Locale.US, "%.2f", roundedLots.coerceAtMost(instrument.maxLot ?: roundedLots))} lot • مواصفات العقد المنشورة: 1 وحدة/lot", color = Cyan, fontSize = 11.sp)
-                    }
-                    Text("الحجم استرشادي بمواصفات JustMarkets المنشورة؛ السعر المرجعي ليس سعراً تنفيذياً من الوسيط.", color = Muted, fontSize = 10.sp)
+                    Text("السعر المرجعي ليس سعراً تنفيذياً لدى JustMarkets؛ لا تعتمد كمية تداول حقيقية قبل مطابقة مواصفات الرمز.", color = Muted, fontSize = 10.sp)
                     Text("الخروج: تخفيف جزئي عند TP1 وTP2، وإغلاق المتبقي عند TP3؛ تُلغى الخطة إذا تحقق الوقف أو شرط الإبطال.", color = Color.LightGray, fontSize = 10.sp)
                 } else {
                     Text("لا توجد خطة دخول صالحة الآن. ستظهر المستويات فقط بعد توصية مكتملة وصحيحة.", color = Color(0xFFFFC66D), fontSize = 11.sp)
@@ -408,7 +398,7 @@ private fun TradeMathCalculator(
                 Text("الدعم: ${priceText(frame.support)} • المقاومة: ${priceText(frame.resistance)} • ATR: ${priceText(frame.atr)}", color = Color.LightGray, fontSize = 11.sp)
                 Text("RSI: ${frame.rsi?.let { String.format(Locale.US, "%.1f", it) } ?: "—"} • ADX: ${frame.adx?.let { String.format(Locale.US, "%.1f", it) } ?: "—"} • اتجاه: ${frame.trend}", color = Color.LightGray, fontSize = 11.sp)
             }
-            Text("رصيد التحليل الافتراضي ثابت على 100 USD. لا ينفذ التطبيق أوامر لدى الوسيط.", color = Muted, fontSize = 10.sp)
+            Text("لا يفترض التطبيق رصيداً أو نسبة مخاطرة أو مواصفات عقد غير مؤكدة. لا ينفذ التطبيق أوامر لدى الوسيط.", color = Muted, fontSize = 10.sp)
         }
     }
 }
