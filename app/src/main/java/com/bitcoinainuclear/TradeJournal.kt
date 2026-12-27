@@ -46,7 +46,13 @@ object TradeJournalStore {
     private const val ENTRIES = "entries"
 
     fun load(context: Context): List<TradeJournalEntry> {
-        val array = JSONArray(context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ENTRIES, "[]") ?: "[]")
+        // Corrupt or partially written local preferences must never crash app startup.
+        val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(ENTRIES, "[]") ?: "[]"
+        val array = try {
+            JSONArray(raw)
+        } catch (_: Exception) {
+            return emptyList()
+        }
         return buildList {
             for (i in 0 until array.length()) {
                 val item = array.optJSONObject(i) ?: continue
@@ -80,7 +86,11 @@ object TradeJournalStore {
             prefs.edit().putString(lastKey, "WAIT").apply()
             return
         }
-        if (snapshot.signal == previous) return
+        val existingActive = load(context).lastOrNull {
+            it.market == instrument.symbol && it.timeframe == timeframe &&
+                it.outcome in listOf("OPEN", "TP1_HIT", "TP2_HIT")
+        }
+        if (snapshot.signal == previous && existingActive != null) return
         val entry = snapshot.entry ?: return
         val stop = snapshot.stop ?: return
         val t1 = snapshot.target1 ?: return
@@ -172,7 +182,10 @@ fun TradeRecommendationsDialog(
                     val snapshot = snapshots[instrument.symbol]
                     val captured = capturedAt[instrument.symbol] ?: 0L
                     val minutes = validityMinutes("15m")
-                    val remaining = (captured + minutes * 60_000L - now).coerceAtLeast(0L)
+                    val issuedAt = journal.lastOrNull {
+                        it.market == instrument.symbol && it.signal == snapshot?.signal && it.timeframe == "15m"
+                    }?.timestampMillis ?: captured
+                    val remaining = (issuedAt + minutes * 60_000L - now).coerceAtLeast(0L)
                     val complete = snapshot != null && snapshot.signal in listOf("BUY", "SELL") &&
                         snapshot.entry != null && snapshot.stop != null && snapshot.target1 != null &&
                         snapshot.target2 != null && snapshot.target3 != null
@@ -191,22 +204,22 @@ fun TradeRecommendationsDialog(
                                 } ?: "—"
                                 Text("الدخول: ${p(s.entry)} • الوقف: ${p(s.stop)}", color = Color.White, fontSize = 11.sp)
                                 Text("TP1: ${p(s.target1)} • TP2: ${p(s.target2)} • TP3: ${p(s.target3)}", color = Color(0xFF55D6A0), fontSize = 11.sp)
-                                Text("وقت الإشارة: ${turkeyTime(captured)} • الصلاحية: ${minutes} دقيقة", color = Color.LightGray, fontSize = 10.sp)
-                                val sizing = runCatching {
-                                    PriceMathEngine.calculate(s.entry!!, s.stop!!, s.target2, instrument.priceDecimals, 100.0, 1.0, instrument.contractUnitsPerLot)
-                                }.getOrNull()
-                                val rawLots = sizing?.lots
-                                val step = instrument.lotStep
-                                val roundedLots = if (rawLots != null && step != null && step > 0.0) kotlin.math.floor(rawLots / step + 1e-9) * step else null
-                                Text("المخاطرة النقدية المرجعية: ${String.format(Locale.US, "%.2f", sizing?.riskCash ?: 1.0)} من رصيد 100 USD",
-                                    color = Color(0xFF54D6E8), fontSize = 10.sp)
-                                when {
-                                    roundedLots == null -> Text("حجم العقد غير محدد.", color = Color(0xFF9BAAC1), fontSize = 10.sp)
-                                    instrument.minLot != null && roundedLots < instrument.minLot ->
-                                        Text("الحجم أقل من الحد الأدنى ${instrument.minLot} lot؛ لا تعتمد كمية تنفيذ.", color = Color(0xFFFFC66D), fontSize = 10.sp)
-                                    else -> Text("حجم اللوت الاسترشادي: ${String.format(Locale.US, "%.2f", roundedLots.coerceAtMost(instrument.maxLot ?: roundedLots))}",
-                                        color = Color(0xFF54D6E8), fontSize = 10.sp)
+                                Text("وقت الإشارة: ${turkeyTime(issuedAt)} • الصلاحية: ${minutes} دقيقة", color = Color.LightGray, fontSize = 10.sp)
+                                Text("حجم اللوت والمخاطرة النقدية غير متاحين حتى التحقق من رصيد الحساب ومواصفات عقد الوسيط والسبريد والعمولة.",
+                                    color = Color(0xFFFFC66D), fontSize = 10.sp)
+                                Text("مصدر السعر: ${s.source} • آخر تحديث: ${s.updated}",
+                                    color = Color(0xFF9BAAC1), fontSize = 10.sp)
+                                Divider(color = Color(0xFF52627A))
+                                Text("مراجعة الأطر الزمنية السبعة", color = Color(0xFF54D6E8), fontWeight = FontWeight.Bold, fontSize = 11.sp)
+                                MarketEngine.intervals.forEach { tf ->
+                                    val frame = s.frames.firstOrNull { it.interval == tf }
+                                    val detail = if (frame == null) "غير متاح — لا توجد بيانات مكتملة"
+                                    else "${frame.trend} • RSI ${frame.rsi?.let { String.format(Locale.US, "%.1f", it) } ?: "—"} • ADX ${frame.adx?.let { String.format(Locale.US, "%.1f", it) } ?: "—"} • قوة ${String.format(Locale.US, "%.2f", frame.score)}"
+                                    Text("$tf  |  $detail", color = if (frame == null) Color(0xFFFFC66D) else Color.LightGray, fontSize = 10.sp)
                                 }
+                                Text("اكتمال الأطر: ${s.frames.map { it.interval }.distinct().size}/${MarketEngine.intervals.size}",
+                                    color = if (s.frames.map { it.interval }.distinct().size == MarketEngine.intervals.size) Color(0xFF55D6A0) else Color(0xFFFFC66D),
+                                    fontSize = 10.sp, fontWeight = FontWeight.Bold)
                                 Text("الوقت المتبقي: ${remaining / 60_000L}:${String.format(Locale.US, "%02d", (remaining % 60_000L) / 1_000L)}",
                                     color = Color(0xFF54D6E8), fontWeight = FontWeight.Bold, fontSize = 11.sp)
                             } else {

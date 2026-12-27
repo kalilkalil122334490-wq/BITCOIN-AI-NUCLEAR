@@ -40,10 +40,6 @@ object MarketCatalog {
             feedSymbol = "BTCUSDT",
             brokerSymbol = "BTCUSD",
             providerNote = "سعر BTCUSDT من Binance Spot استرشادي فقط؛ لا يطابق بالضرورة سعر BTCUSD أو السبريد لدى JustMarkets، ولا يُستخدم كسعر تنفيذ للوسيط.",
-            contractUnitsPerLot = 1.0,
-            minLot = 0.01,
-            lotStep = 0.01,
-            maxLot = 100.0,
             session = "24/7"
         ),
         MarketInstrument(
@@ -58,10 +54,6 @@ object MarketCatalog {
             candidateProvider = "biquote",
             candidateSymbol = "US30_X10",
             providerNote = "Independent indicative index feed; not a JustMarkets executable quote",
-            contractUnitsPerLot = 1.0,
-            minLot = 0.01,
-            lotStep = 0.01,
-            maxLot = 100.0,
             session = "Weekday extended"
         ),
         MarketInstrument(
@@ -76,10 +68,6 @@ object MarketCatalog {
             candidateProvider = "biquote",
             candidateSymbol = "USTEC",
             providerNote = "Independent indicative USTEC index feed; JustMarkets equivalent contract reference: US100",
-            contractUnitsPerLot = 1.0,
-            minLot = 0.01,
-            lotStep = 0.01,
-            maxLot = 100.0,
             session = "Weekday extended"
         ),
     )

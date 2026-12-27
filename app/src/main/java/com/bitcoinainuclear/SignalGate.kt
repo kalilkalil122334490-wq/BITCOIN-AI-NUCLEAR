@@ -2,7 +2,8 @@ package com.bitcoinainuclear
 
 /**
  * Pure, testable multi-timeframe signal gate shared by Binance and CFD feeds.
- * A directional signal requires five aligned frames and at least one higher timeframe.
+ * All seven requested frames must be present; five directional frames and a
+ * confirming higher timeframe are then required before a BUY/SELL is allowed.
  */
 internal data class SignalFrameState(val interval: String, val score: Double)
 
@@ -12,12 +13,12 @@ internal fun evaluateMultiTimeframeConsensus(
 ): String {
     val byInterval = frames.associateBy { it.interval }
     val available = requiredIntervals.mapNotNull(byInterval::get)
-    if (available.size < 5) return "WAIT"
+    // Missing M1..D1 data must never be silently treated as neutral evidence.
+    if (requiredIntervals.isEmpty() || available.size != requiredIntervals.size) return "WAIT"
 
     val directional = available.filter { kotlin.math.abs(it.score) >= 0.18 }
     val bullish = directional.count { it.score > 0.0 }
     val bearish = directional.count { it.score < 0.0 }
-    // One unavailable higher timeframe must not block a valid five-frame consensus.
     val higher = listOf("4h", "1d").mapNotNull(byInterval::get)
     val higherBuy = higher.any { it.score >= 0.18 }
     val higherSell = higher.any { it.score <= -0.18 }
